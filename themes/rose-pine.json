@@ -1,0 +1,26 @@
+{
+  "id": "rose-pine",
+  "name": "Rose Pine",
+  "mode": "dark",
+  "colors": {
+    "bgSolid": "#09080f",
+    "bgGlass": "#13111e",
+    "surface": "#1f1d2e",
+    "surfaceElevated": "#26233a",
+    "surfaceHover": "#332f4d",
+    "border": "#e0def4",
+    "fg": "#e0def4",
+    "fgMuted": "#908caa",
+    "fgDim": "#6e6a86",
+    "accent": "#ebbcba",
+    "accentFg": "#13111e",
+    "red": "#eb6f92",
+    "orange": "#f6c177",
+    "yellow": "#f6c177",
+    "green": "#9ccfd8",
+    "cyan": "#9ccfd8",
+    "blue": "#31748f",
+    "purple": "#c4a7e7"
+  },
+  "swatches": ["#eb6f92", "#f6c177", "#ebbcba", "#9ccfd8", "#31748f", "#c4a7e7"]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "nord",
+  "name": "Nord",
+  "mode": "dark",
+  "colors": {
+    "bgSolid": "#0b0e14",
+    "bgGlass": "#141923",
+    "surface": "#1e2430",
+    "surfaceElevated": "#2e3440",
+    "surfaceHover": "#3b4252",
+    "border": "#d8dee9",
+    "fg": "#eceff4",
+    "fgMuted": "#a3b1cc",
+    "fgDim": "#616e88",
+    "accent": "#88c0d0",
+    "accentFg": "#141923",
+    "red": "#bf616a",
+    "orange": "#d08770",
+    "yellow": "#ebcb8b",
+    "green": "#a3be8c",
+    "cyan": "#88c0d0",
+    "blue": "#81a1c1",
+    "purple": "#b48ead"
+  },
+  "swatches": ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#88c0d0", "#b48ead"]
+}

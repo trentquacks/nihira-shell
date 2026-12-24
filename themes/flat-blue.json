@@ -1,0 +1,26 @@
+{
+  "id": "flat-blue",
+  "name": "Flat Blue",
+  "mode": "dark",
+  "colors": {
+    "bgSolid": "#050608",
+    "bgGlass": "#090b10",
+    "surface": "#13151c",
+    "surfaceElevated": "#1c202b",
+    "surfaceHover": "#252a38",
+    "border": "#ffffff",
+    "fg": "#ffffff",
+    "fgMuted": "#8c93a6",
+    "fgDim": "#555c6e",
+    "accent": "#3b82f6",
+    "accentFg": "#ffffff",
+    "red": "#ef4444",
+    "orange": "#f97316",
+    "yellow": "#eab308",
+    "green": "#22c55e",
+    "cyan": "#06b6d4",
+    "blue": "#3b82f6",
+    "purple": "#a855f7"
+  },
+  "swatches": ["#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#a855f7"]
+}
