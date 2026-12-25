@@ -6,6 +6,7 @@ import Quickshell.Services.Pam
 import "../core"
 import "../services"
 import "../island"
+import "../components"
 
 // Custom Native Quickshell Lock Screen (WlSessionLock + PAM):
 // - Zero-stall startup: wallpaper pre-cached + GPU MultiEffect shadow (zero CPU Canvas shadowBlur freeze!)
@@ -628,7 +629,7 @@ Scope {
                     }
 
                     // A. Persistent Lock Icon (pixel-locked center on puff/deflate, zero post-PAM flash on unlock!)
-                    Text {
+                    NihiraIcon {
                         id: lockGlyph
                         readonly property real morphIn: Math.max(0.0, Math.min(1.0, (0.72 - root.clockFly) / 0.58))
                         property real latchedLeftOffset: -topLockPill.width * 0.5 + 18
@@ -646,10 +647,9 @@ Scope {
                             NumberAnimation { duration: Motion.fast; easing.type: Motion.curveOut }
                         }
 
-                        text: "\uf023"
+                        name: "lock"
+                        size: 16
                         color: root.authFailed ? Theme.red : (topLockPill.showLeftAnchoredLock ? Theme.fgMuted : Theme.fg)
-                        font.family: Theme.iconFont
-                        font.pixelSize: 14
                         scale: stateScale * (0.55 + 0.45 * morphIn)
                         anchors.verticalCenter: parent.verticalCenter
 

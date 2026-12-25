@@ -28,19 +28,29 @@ Item {
 
     width: layoutWidth
     height: layoutHeight
-    opacity: active ? 1.0 : 0.0
-    visible: opacity > 0.01
+    opacity: 0.0
+    visible: active || opacity > 0.01
     focus: active
+    state: active ? "active" : ""
 
-    Behavior on opacity {
-        SequentialAnimation {
-            PauseAnimation { duration: root.active ? Motion.ms(45) : 0 }
-            NumberAnimation {
-                duration: root.active ? Motion.ms(175) : Motion.ms(90)
-                easing.type: root.active ? Easing.OutCubic : Easing.OutQuad
-            }
-        }
+    states: State {
+        name: "active"
+        PropertyChanges { target: root; opacity: 1.0 }
     }
+
+    transitions: [
+        Transition {
+            to: "active"
+            SequentialAnimation {
+                PauseAnimation { duration: Motion.ms(45) }
+                NumberAnimation { property: "opacity"; duration: Motion.ms(175); easing.type: Easing.OutCubic }
+            }
+        },
+        Transition {
+            from: "active"
+            NumberAnimation { property: "opacity"; duration: Motion.ms(90); easing.type: Easing.OutQuad }
+        }
+    ]
 
     onActiveChanged: {
         if (active) {
@@ -48,9 +58,20 @@ Item {
             IslandState.mediaScrubbing = false
             MediaService.syncPosition()
             forceActiveFocus()
+            focusTimer.restart()
         } else {
+            focus = false
             scrubbing = false
             IslandState.mediaScrubbing = false
+        }
+    }
+
+    Timer {
+        id: focusTimer
+        interval: 20
+        repeat: false
+        onTriggered: {
+            if (root.active) root.forceActiveFocus()
         }
     }
 
@@ -113,12 +134,11 @@ Item {
         spacing: 8
         visible: !MediaService.hasPlayer
 
-        Text {
+        NihiraIcon {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "\uf001"
+            name: "music"
+            size: 26
             color: Theme.fgDim
-            font.family: Theme.iconFont
-            font.pixelSize: 24
         }
 
         Text {
@@ -162,17 +182,20 @@ Item {
                     anchors.fill: parent
                     source: MediaService.artUrl
                     fillMode: Image.PreserveAspectCrop
+                    sourceSize.width: 128
+                    sourceSize.height: 128
                     asynchronous: true
+                    smooth: true
+                    mipmap: true
                     visible: status === Image.Ready
                 }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
                     visible: artImage.status !== Image.Ready
-                    text: "\uf001"
+                    name: "music"
+                    size: 20
                     color: Theme.accent
-                    font.family: Theme.iconFont
-                    font.pixelSize: 18
                 }
             }
 
@@ -223,12 +246,11 @@ Item {
                     ColorAnimation { duration: Motion.fast }
                 }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
-                    text: "\uf025"
+                    name: "headphones"
+                    size: 16
                     color: outHover.hovered ? Theme.fg : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.72)
-                    font.family: Theme.iconFont
-                    font.pixelSize: 15
 
                     Behavior on color {
                         ColorAnimation { duration: Motion.fast }
@@ -265,12 +287,11 @@ Item {
                     NumberAnimation { duration: Motion.fast }
                 }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
-                    text: "\uf048"
+                    name: "prev"
+                    size: 22
                     color: Theme.fg
-                    font.family: Theme.iconFont
-                    font.pixelSize: 21
                 }
 
                 HoverHandler { id: prevHover }
@@ -295,14 +316,11 @@ Item {
                     NumberAnimation { duration: Motion.fast; easing.type: Motion.curveOut }
                 }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
-                    // Tiny horizontal nudge when showing triangle play icon for optical centering
-                    anchors.horizontalCenterOffset: MediaService.isPlaying ? 0 : 1
-                    text: MediaService.isPlaying ? "\uf04c" : "\uf04b"
+                    name: MediaService.isPlaying ? "pause" : "play"
+                    size: 28
                     color: Theme.fg
-                    font.family: Theme.iconFont
-                    font.pixelSize: 26
                 }
 
                 HoverHandler { id: playHover }
@@ -330,12 +348,11 @@ Item {
                     NumberAnimation { duration: Motion.fast }
                 }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
-                    text: "\uf051"
+                    name: "next"
+                    size: 22
                     color: Theme.fg
-                    font.family: Theme.iconFont
-                    font.pixelSize: 21
                 }
 
                 HoverHandler { id: nextHover }

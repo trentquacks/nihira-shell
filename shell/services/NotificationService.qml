@@ -12,7 +12,11 @@ Singleton {
     property var items: []
     property var activeToast: null
     property int _nextLocalId: 1
-    property string lastClearedTime: Qt.formatDateTime(new Date(), "HH:mm")
+    property date _lastClearedDate: new Date()
+    readonly property string lastClearedTime: Qt.formatDateTime(
+        _lastClearedDate,
+        Config.island.clock24h ? "HH:mm" : "h:mm AP"
+    )
 
     readonly property int count: items.length
     readonly property bool hasUnread: count > 0
@@ -39,15 +43,23 @@ Singleton {
 
     function _ingestRealNotification(notif) {
         const acts = []
+        let defaultAct = null
         if (notif.actions) {
             for (let i = 0; i < notif.actions.length; i++) {
                 const a = notif.actions[i]
-                if (a) acts.push({ text: a.text || a.identifier || "Open", actionObj: a })
+                if (!a) continue
+                const idStr = String(a.identifier || "").trim()
+                const labelStr = String(a.text || "").trim()
+                // Freedesktop "default" action (e.g. kitty/Chromium click-to-focus) is not a visible pill button
+                if (idStr === "default" && (labelStr === "" || labelStr.toLowerCase() === "default")) {
+                    defaultAct = a
+                    continue
+                }
+                acts.push({ text: labelStr || idStr || "Open", actionObj: a })
             }
         }
 
         const rawImg = notif.image || (notif.hints && (notif.hints["image-path"] || notif.hints["image_path"])) || ""
-        console.info("[nihira-shell] notif:", notif.appName, "| image:", rawImg, "| appIcon:", notif.appIcon, "| expireTimeout:", notif.expireTimeout)
         const entry = {
             uid: "dbus-" + notif.id + "-" + (_nextLocalId++),
             appName: notif.appName || "Notification",
@@ -58,6 +70,7 @@ Singleton {
             critical: notif.urgency === NotificationUrgency.Critical,
             time: _formatNow(),
             actions: acts,
+            defaultAction: defaultAct,
             raw: notif
         }
 
@@ -157,7 +170,7 @@ Singleton {
             }
         }
         if (items.length === 0) {
-            lastClearedTime = _formatNow()
+            _lastClearedDate = new Date()
         }
     }
 
@@ -165,7 +178,7 @@ Singleton {
         const snapshot = items.slice()
         items = []
         activeToast = null
-        lastClearedTime = _formatNow()
+        _lastClearedDate = new Date()
         for (let i = 0; i < snapshot.length; i++) {
             _safeDismissRaw(snapshot[i])
         }

@@ -1,11 +1,14 @@
 package wallpaper
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -100,6 +103,30 @@ func DetectBackend(pref string) string {
 	return "none"
 }
 
+func detectMonitorFPS() int {
+	out, err := exec.Command("hyprctl", "monitors", "-j").Output()
+	if err != nil || len(out) == 0 {
+		return 60
+	}
+	var mons []struct {
+		RefreshRate float64 `json:"refreshRate"`
+	}
+	if err := json.Unmarshal(out, &mons); err != nil {
+		return 60
+	}
+	best := 60
+	for _, m := range mons {
+		hz := int(math.Round(m.RefreshRate))
+		if hz > best {
+			best = hz
+		}
+	}
+	if best > 144 {
+		best = 144
+	}
+	return best
+}
+
 func Apply(pref, transition, imagePath string) error {
 	resolved := ExpandPath(imagePath)
 	if _, err := os.Stat(resolved); err != nil {
@@ -112,11 +139,14 @@ func Apply(pref, transition, imagePath string) error {
 	backend := DetectBackend(pref)
 	switch backend {
 	case "awww", "swww":
+		fps := detectMonitorFPS()
 		args := []string{
 			"img",
+			"--filter", "CatmullRom",
 			"--transition-type", transition,
-			"--transition-duration", "0.65",
-			"--transition-fps", "60",
+			"--transition-duration", "0.85",
+			"--transition-bezier", "0.22,1.0,0.36,1.0",
+			"--transition-fps", strconv.Itoa(fps),
 			resolved,
 		}
 		if err := exec.Command(backend, args...).Run(); err != nil {

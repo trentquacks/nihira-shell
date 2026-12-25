@@ -530,25 +530,126 @@ func ExtractPalette(imagePath string, darkMode bool, count int) ([]string, error
 	return out, nil
 }
 
-// RunHook executes an optional user hook command (e.g. "~/bin/theme-ctl set-palette {id}").
-func RunHook(hookCmd, themeID, themeMode, surfaceMode string) error {
+// HookContext describes the active theme and surface state passed to onThemeChange hooks.
+type HookContext struct {
+	ThemeID      string
+	ThemeMode    string
+	SurfaceMode  string
+	Accent       string
+	GlassOpacity float64
+	Trigger      string // "theme" | "surface" | "accent" | "sync" | "startup"
+}
+
+// IsValidHex6 reports whether s is a 6-digit RGB hex color prefixed with '#'.
+func IsValidHex6(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
+}
+
+// ResolveAccent computes the effective accent hex matching Theme.qml precedence:
+// accentOverride -> extractedAccent (when accentFromWallpaper is enabled) -> theme default accent.
+func ResolveAccent(t Theme, accentOverride string, accentFromWallpaper bool, extractedAccent string) string {
+	if custom := strings.TrimSpace(accentOverride); IsValidHex6(custom) {
+		return custom
+	}
+	if accentFromWallpaper {
+		if extracted := strings.TrimSpace(extractedAccent); IsValidHex6(extracted) {
+			return extracted
+		}
+	}
+	return t.Colors.Accent
+}
+
+func sanitizeHookToken(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func buildHookCmd(hookCmd string, ctx HookContext) *exec.Cmd {
 	trimmed := strings.TrimSpace(hookCmd)
 	if trimmed == "" {
 		return nil
 	}
+
+	trigger := sanitizeHookToken(ctx.Trigger)
+	if trigger == "" {
+		trigger = "theme"
+	}
+	safeID := sanitizeHookToken(ctx.ThemeID)
+	safeMode := "dark"
+	if ctx.ThemeMode == "light" {
+		safeMode = "light"
+	}
+	safeSurface := "solid"
+	if ctx.SurfaceMode == "glass" {
+		safeSurface = "glass"
+	}
+	safeAccent := ""
+	if IsValidHex6(ctx.Accent) {
+		safeAccent = ctx.Accent
+	}
+	opacityStr := fmt.Sprintf("%.2f", ctx.GlassOpacity)
+
+	// Note: prefer $NIHIRA_ACCENT over unquoted {accent}, since '#' starts a shell comment in sh.
 	expanded := strings.NewReplacer(
-		"{id}", themeID,
-		"{mode}", themeMode,
-		"{surface}", surfaceMode,
+		"{id}", safeID,
+		"{mode}", safeMode,
+		"{surface}", safeSurface,
+		"{accent}", safeAccent,
+		"{opacity}", opacityStr,
+		"{trigger}", trigger,
 	).Replace(trimmed)
 
 	cmd := exec.Command("sh", "-c", expanded)
 	cmd.Env = append(os.Environ(),
-		"NIHIRA_THEME="+themeID,
-		"NIHIRA_MODE="+themeMode,
-		"NIHIRA_SURFACE="+surfaceMode,
+		"NIHIRA_THEME="+safeID,
+		"NIHIRA_MODE="+safeMode,
+		"NIHIRA_SURFACE="+safeSurface,
+		"NIHIRA_ACCENT="+safeAccent,
+		"NIHIRA_GLASS_OPACITY="+opacityStr,
+		"NIHIRA_TRIGGER="+trigger,
 	)
-	return cmd.Start()
+	return cmd
+}
+
+// RunHook executes an optional user hook command asynchronously and reaps it on completion.
+func RunHook(hookCmd string, ctx HookContext) error {
+	cmd := buildHookCmd(hookCmd, ctx)
+	if cmd == nil {
+		return nil
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// RunHookWait executes an optional user hook command synchronously and streams its output.
+func RunHookWait(hookCmd string, ctx HookContext) error {
+	cmd := buildHookCmd(hookCmd, ctx)
+	if cmd == nil {
+		return nil
+	}
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 func rgbToHSL(r, g, b float64) (h, s, l float64) {

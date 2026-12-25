@@ -77,7 +77,6 @@ Singleton {
     readonly property string displayFont: Config.appearance.displayFont || "SF Pro Rounded"
     readonly property string bodyFont: Config.appearance.bodyFont || "SF Pro Rounded"
     readonly property string monoFont: Config.appearance.monoFont || "JetBrainsMono Nerd Font"
-    readonly property string iconFont: "Symbols Nerd Font"
 
     // Contrast-aware foreground for flat accent fills (white on rich blues/darks, dark on pale pastels)
     readonly property color accentText: {
@@ -96,16 +95,7 @@ Singleton {
     readonly property int fontSizeLg: fontSize + 4
     readonly property int fontSizeDisplay: fontSize + 10
 
-    // Spacing & Radius scale
-    readonly property int space: Math.max(2, Math.min(8, Config.appearance.spacingUnit))
-    readonly property int space1: space
-    readonly property int space2: space * 2
-    readonly property int space3: space * 3
-    readonly property int space4: space * 4
-    readonly property int space5: space * 5
-    readonly property int space6: space * 6
-
-    readonly property int radiusSmall: Math.max(0, Config.appearance.radiusSmall)
+    // Radius & Border tokens
     readonly property int radiusMedium: Math.max(0, Config.appearance.radiusMedium)
     readonly property int radiusPill: Math.max(0, Config.appearance.radiusPill)
     readonly property int borderWidth: Math.max(0, Math.min(3, Config.appearance.borderWidth))

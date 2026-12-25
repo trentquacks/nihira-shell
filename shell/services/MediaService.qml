@@ -10,20 +10,31 @@ Singleton {
     id: root
 
     readonly property var playersList: Mpris.players ? Mpris.players.values : []
+    // Plain JS ref holder so recording the last-active player never creates a QML binding loop on activePlayer
+    readonly property var _sticky: ({ player: null })
 
     readonly property var activePlayer: {
         if (!playersList || playersList.length === 0) return null
-        // Prefer actively playing player first
+        // 1. Prefer actively playing player first
         for (let i = 0; i < playersList.length; i++) {
             const p = playersList[i]
             if (p && p.playbackState === MprisPlaybackState.Playing) return p
         }
-        // Next prefer paused player with a title
+        // 2. Keep sticky last-active player when paused (prevents pausing player B from jumping to paused player A!)
+        const sticky = _sticky.player
+        if (sticky) {
+            for (let i = 0; i < playersList.length; i++) {
+                if (playersList[i] === sticky && (sticky.trackTitle || sticky.identity)) {
+                    return sticky
+                }
+            }
+        }
+        // 3. Next prefer paused player with a title
         for (let i = 0; i < playersList.length; i++) {
             const p = playersList[i]
             if (p && p.playbackState === MprisPlaybackState.Paused && p.trackTitle) return p
         }
-        // Fallback to first valid player with metadata
+        // 4. Fallback to first valid player with metadata
         for (let i = 0; i < playersList.length; i++) {
             const p = playersList[i]
             if (p && (p.trackTitle || p.identity)) return p
@@ -90,17 +101,45 @@ Singleton {
     signal trackChanged(string trackTitle, string trackArtist)
 
     property string _lastTrackKey: ""
-    onTitleChanged: {
-        const key = title + "::" + artist
-        if (title !== "" && _lastTrackKey !== "" && key !== _lastTrackKey) {
-            trackChanged(title, artist)
+    property bool _trackInitialized: false
+
+    // Wait 50ms after title changes so artist & album art from the same MPRIS PropertiesChanged batch settle
+    Timer {
+        id: trackChangeDebounce
+        interval: 50
+        repeat: false
+        onTriggered: {
+            const key = root.title + "::" + root.artist
+            if (root.title !== "" && root._trackInitialized && key !== root._lastTrackKey) {
+                root.trackChanged(root.title, root.artist)
+            }
+            if (root.title !== "") {
+                root._lastTrackKey = key
+                root._trackInitialized = true
+            }
         }
-        _lastTrackKey = key
+    }
+
+    onTitleChanged: {
+        if (title !== "") {
+            if (!_trackInitialized) {
+                _lastTrackKey = title + "::" + artist
+                _trackInitialized = true
+            } else {
+                trackChangeDebounce.restart()
+            }
+        }
         syncPosition()
     }
 
-    onActivePlayerChanged: syncPosition()
-    onIsPlayingChanged: syncPosition()
+    onActivePlayerChanged: {
+        if (activePlayer) _sticky.player = activePlayer
+        syncPosition()
+    }
+    onIsPlayingChanged: {
+        if (isPlaying && activePlayer) _sticky.player = activePlayer
+        syncPosition()
+    }
 
     onArtUrlChanged: refreshAlbumPalette()
     onCurrentWallpaperKeyChanged: refreshWallpaperPalette()

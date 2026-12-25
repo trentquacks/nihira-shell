@@ -13,6 +13,7 @@ Item {
     property bool active: false
     property real intensity: 0.78
     property int cornerRadius: 26
+    property bool compactStrip: false
 
     readonly property bool isRainbow: (Config.media.paletteSource || "album") === "rainbow"
     readonly property var colorPalette: MediaService.visualizerColors
@@ -65,7 +66,7 @@ Item {
         const bal = Math.max(-1.0, Math.min(1.0, isNaN(balance) ? 0.0 : balance))
 
         // Horizontal osu!-style spacing across the lower play strip (guided by pitch & balance)
-        const minDistX = cw * 0.24
+        const minDistX = cw * 0.22
         let cx = cw * (0.12 + pitch * 0.76)
 
         for (let attempt = 0; attempt < 7; attempt++) {
@@ -88,14 +89,6 @@ Item {
         rxHist.push(cx)
         _recentX = rxHist
 
-        // Strictly stay in the LOWER region (under the controls & scrubber — never behind title/art!)
-        let cy = ch * (0.86 + Math.random() * 0.20)
-        if (band === 0) {
-            cy = ch * (0.94 + Math.random() * 0.16)
-        } else if (band === 2) {
-            cy = ch * (0.78 + Math.random() * 0.18)
-        }
-
         const col = pickNextColor(band)
 
         // Track musical tempo / note density so orbs linger longer on slow ballads & stay crisp on fast tracks
@@ -111,24 +104,54 @@ Item {
         const paceMul = Math.max(0.76, Math.min(1.38, 0.72 + (_avgNoteGapMs / 720.0) * 0.52))
         const baseDecayMs = baseDecaySec * 1000.0 * paceMul
 
-        // Tasteful, lingering luminous bloom (smooth attack, musical sustain-aware dissolve)
-        let baseRx = cw * (0.20 + str * 0.09)
-        let aspectY = 0.68 // elliptical soft dome so glow spreads warmly along the bottom without flooding the top
+        // Same lush, wide ambient orb scale across both Media Card (444px) and Hover Bar (520px)
+        const refW = root.compactStrip ? 444 : cw
+        let baseRx = refW * (0.20 + str * 0.09)
+        let aspectY = 0.68
         let attackMs = 85
         let decayMs = Math.round(baseDecayMs)
         let peakAlpha = 0.54 + str * 0.22
+        let driftY = -(5 + Math.random() * 6)
+        let growBoost = 0.36
+
         if (band === 0) {
-            baseRx = cw * (0.26 + str * 0.10)
+            baseRx = refW * (0.26 + str * 0.10)
             aspectY = 0.64
             attackMs = 105
             decayMs = Math.round(baseDecayMs * 1.18)
             peakAlpha = 0.52 + str * 0.20
         } else if (band === 2) {
-            baseRx = cw * (0.16 + str * 0.07)
+            baseRx = refW * (0.16 + str * 0.07)
             aspectY = 0.72
             attackMs = 68
             decayMs = Math.round(baseDecayMs * 0.86)
             peakAlpha = 0.56 + str * 0.20
+        }
+
+        // Strictly stay in the LOWER region:
+        // - Media Card: centers sit along lower edge (0.78..1.10 * ch)
+        // - Hover Bar (compactStrip): keep the EXACT same huge ambient orb radii as Media Card,
+        //   and tuck centers just below the bottom rim (ch + baseRy * 0.36..0.56) so only the
+        //   broad, velvety top horizons rise softly underneath the clock without flooding the bar!
+        let cy = ch * (0.86 + Math.random() * 0.20)
+        if (root.compactStrip) {
+            const baseRy = baseRx * aspectY
+            growBoost = 0.24
+            driftY = -(4 + Math.random() * 4)
+            peakAlpha = Math.min(0.92, peakAlpha + 0.20)
+            if (band === 0) {
+                cy = ch + baseRy * (0.40 + Math.random() * 0.10)
+            } else if (band === 2) {
+                cy = ch + baseRy * (0.24 + Math.random() * 0.10)
+            } else {
+                cy = ch + baseRy * (0.32 + Math.random() * 0.10)
+            }
+        } else {
+            if (band === 0) {
+                cy = ch * (0.94 + Math.random() * 0.16)
+            } else if (band === 2) {
+                cy = ch * (0.78 + Math.random() * 0.18)
+            }
         }
 
         const next = _orbs.slice(-13) // allow up to 14 lingering overlapping orbs
@@ -141,11 +164,12 @@ Item {
             b: Math.round(col.b * 255),
             baseRx: baseRx,
             aspectY: aspectY,
-            peakAlpha: Math.min(0.82, peakAlpha),
+            peakAlpha: Math.min(0.92, peakAlpha),
             attackMs: attackMs,
             decayMs: decayMs,
             ageMs: 0,
-            driftY: -(5 + Math.random() * 6)
+            driftY: driftY,
+            growBoost: growBoost
         })
         _orbs = next
     }
@@ -229,18 +253,20 @@ Item {
                 ctx.save()
                 ctx.globalCompositeOperation = "screen"
 
-                // Subtle low-slung velvet floor mist right under the scrubber
+                // Subtle low-slung velvet floor mist right under the scrubber / clock
                 if (root.active && MediaService.isPlaying) {
                     const e = root._smoothEnergy
-                    const baseA = Math.min(0.42, 0.14 + e * 0.22)
+                    const baseA = root.compactStrip
+                        ? Math.min(0.36, 0.12 + e * 0.18)
+                        : Math.min(0.42, 0.14 + e * 0.22)
                     const pal = root.colorPalette
                     const c0 = root.isRainbow
                         ? Qt.hsla(((root._rainbowHue + root._ambientPhase * 15) % 360) / 360.0, 0.82, 0.52, 1.0)
                         : ((pal && pal.length > 0) ? Qt.color(pal[0]) : Theme.accent)
                     const gx = w * (0.50 + Math.sin(root._ambientPhase * 0.6) * 0.12)
-                    const gy = h * 1.14
-                    const grx = w * (0.46 + e * 0.08)
-                    const gry = h * (0.44 + e * 0.10)
+                    const gy = root.compactStrip ? (h * 1.12) : (h * 1.14)
+                    const grx = w * (root.compactStrip ? (0.44 + e * 0.08) : (0.46 + e * 0.08))
+                    const gry = h * (root.compactStrip ? (0.46 + e * 0.10) : (0.44 + e * 0.10))
 
                     ctx.save()
                     ctx.translate(gx, gy)
@@ -275,7 +301,7 @@ Item {
                         const p = Math.min(1.0, (o.ageMs - o.attackMs) / o.decayMs)
                         const inv = 1.0 - p
                         alpha = o.peakAlpha * Math.pow(inv, 1.55)
-                        scale = 1.0 + 0.36 * (1.0 - inv * inv)
+                        scale = 1.0 + (o.growBoost || 0.36) * (1.0 - inv * inv)
                         yOff = o.driftY * p
                     }
 

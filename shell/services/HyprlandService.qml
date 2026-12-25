@@ -9,8 +9,24 @@ Singleton {
     id: root
 
     readonly property var focusedWorkspace: Hyprland.focusedWorkspace
-    readonly property int activeWorkspaceId: focusedWorkspace ? focusedWorkspace.id : 1
+    readonly property int activeWorkspaceId: (focusedWorkspace && typeof focusedWorkspace.id === "number" && !isNaN(focusedWorkspace.id)) ? focusedWorkspace.id : 1
     readonly property string focusedMonitorName: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+
+    // Track previous workspace ID so Workspace OSD can replay prev -> cur deflate/inflate from idle
+    property int previousWorkspaceId: 1
+    property int _trackedActiveId: 1
+
+    onActiveWorkspaceIdChanged: {
+        if (activeWorkspaceId > 0 && activeWorkspaceId !== _trackedActiveId) {
+            previousWorkspaceId = _trackedActiveId
+            _trackedActiveId = activeWorkspaceId
+        }
+    }
+
+    Component.onCompleted: {
+        _trackedActiveId = activeWorkspaceId
+        previousWorkspaceId = activeWorkspaceId
+    }
 
     // Automatically read Hyprland's general:gaps_out (top edge) so Reserve Space
     // `Window Space Gap = 0px` means truly 0px below the pill on ANY Hyprland config.
@@ -57,39 +73,35 @@ Singleton {
         }
     }
 
-    // Compute clean ordered list of workspace slots (minimum 5, expanding if higher IDs exist)
-    readonly property var workspaceSlots: {
+    // Stable integer slot count (minimum 5, expanding up to 10) so Repeater delegates NEVER get destroyed on switch!
+    readonly property int slotCount: {
         const wsList = Hyprland.workspaces ? Hyprland.workspaces.values : []
-        const occupied = {}
         let maxId = 5
-
         for (let i = 0; i < wsList.length; i++) {
             const ws = wsList[i]
-            if (!ws || ws.id <= 0) continue
-            occupied[ws.id] = {
-                ws: ws,
-                urgent: !!ws.urgent,
-                active: ws.id === activeWorkspaceId
-            }
-            if (ws.id > maxId && ws.id <= 10) {
+            if (ws && ws.id > maxId && ws.id <= 10) {
                 maxId = ws.id
             }
         }
         if (activeWorkspaceId > maxId && activeWorkspaceId <= 10) {
             maxId = activeWorkspaceId
         }
+        return maxId
+    }
 
-        const result = []
-        for (let id = 1; id <= maxId; id++) {
-            const info = occupied[id]
-            result.push({
-                id: id,
-                occupied: !!info,
-                active: id === activeWorkspaceId,
-                urgent: info ? info.urgent : false
-            })
+    // Reactive lookup map for occupied / urgent metadata per workspace ID
+    readonly property var workspaceStateMap: {
+        const wsList = Hyprland.workspaces ? Hyprland.workspaces.values : []
+        const map = {}
+        for (let i = 0; i < wsList.length; i++) {
+            const ws = wsList[i]
+            if (!ws || ws.id <= 0) continue
+            map[ws.id] = {
+                occupied: true,
+                urgent: !!ws.urgent
+            }
         }
-        return result
+        return map
     }
 
     property bool suppressNextOsd: false

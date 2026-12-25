@@ -49,11 +49,17 @@ Singleton {
         id: applyProc
         onExited: code => {
             if (code === 0) {
-                Config.reloadAll()
-                Theme.reloadTheme()
-                root.refresh()
+                // Let awww/swww complete its transition smoothly before refreshing thumbnail metadata
+                postApplyRefresh.restart()
             }
         }
+    }
+
+    Timer {
+        id: postApplyRefresh
+        interval: 950
+        repeat: false
+        onTriggered: root.refresh()
     }
 
     Process {

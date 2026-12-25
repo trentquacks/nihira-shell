@@ -19,28 +19,57 @@ Item {
     signal openMediaPlayer()
 
     readonly property bool active: IslandState.mode === "hover"
-    readonly property int layoutWidth: MediaService.hasPlayer ? 520 : 420
+    readonly property int clockHoverPx: Math.max(28, Theme.fontSizeDisplay + 6)
+
+    TextMetrics {
+        id: hoverClockMetrics
+        text: Config.island.clock24h ? "88:88" : "12:45 PM"
+        font.family: Theme.displayFont
+        font.pixelSize: root.clockHoverPx
+        font.weight: Font.DemiBold
+    }
+
+    // Symmetrical side-zone budget + live clock width so 12h clock & large fontSize (16–20px) never collide
+    readonly property int sideZoneBudget: {
+        const wsNeed = Math.ceil(wsDots.steadyWidth)
+        const baseSide = MediaService.hasPlayer ? Math.max(206, wsNeed + 34) : Math.max(156, wsNeed + 28)
+        return baseSide
+    }
+    readonly property int layoutWidth: Math.max(
+        MediaService.hasPlayer ? 520 : 420,
+        Math.ceil(hoverClockMetrics.width) + sideZoneBudget * 2 + 28
+    )
     readonly property int layoutHeight: 82
 
     width: layoutWidth
     height: layoutHeight
-    opacity: active ? 1.0 : 0.0
+    opacity: 0.0
     visible: opacity > 0.01
+    state: active ? "active" : ""
 
     Behavior on width {
         enabled: root.active && root.opacity > 0.4
         NumberAnimation { duration: Motion.morph; easing.type: Motion.curveExpo }
     }
 
-    Behavior on opacity {
-        SequentialAnimation {
-            PauseAnimation { duration: root.active ? Motion.ms(45) : 0 }
-            NumberAnimation {
-                duration: root.active ? Motion.ms(175) : Motion.ms(90)
-                easing.type: root.active ? Easing.OutCubic : Easing.OutQuad
-            }
-        }
+    states: State {
+        name: "active"
+        PropertyChanges { target: root; opacity: 1.0 }
     }
+
+    transitions: [
+        Transition {
+            to: "active"
+            SequentialAnimation {
+                PauseAnimation { duration: Motion.ms(45) }
+                NumberAnimation { property: "opacity"; duration: Motion.ms(175); easing.type: Easing.OutCubic }
+            }
+        },
+        Transition {
+            from: "active"
+            NumberAnimation { property: "opacity"; duration: Motion.ms(55); easing.type: Easing.OutQuad }
+        }
+    ]
 
     // Layer 0: Audio-reactive hover bar visualizer (inset inside 1px capsule border so glow never bleeds over rim)
     FluidWavesVisualizer {
@@ -58,53 +87,25 @@ Item {
         active: root.active && (Config.media.hoverVisualizer || "waves") === "orbs"
         intensity: Config.media.visualizerIntensity || 0.78
         cornerRadius: root.capsuleRadius
+        compactStrip: true
     }
 
-    // Left Zone: Horizontal Workspace Pills (+ compact Date underneath while music plays)
+    // Left Zone: Numbered Mini Dynamic Island Workspaces (+ compact Date underneath while music plays)
     Column {
         anchors.left: parent.left
         anchors.leftMargin: 24
         anchors.verticalCenter: parent.verticalCenter
         width: MediaService.hasPlayer ? 168 : 132
-        spacing: 7
+        spacing: 6
 
-        Row {
-            spacing: 6
-
-            Repeater {
-                model: HyprlandService.workspaceSlots
-
-                delegate: Rectangle {
-                    required property var modelData
-
-                    width: modelData.active ? 24 : 7
-                    height: 7
-                    radius: 3.5
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: {
-                        if (modelData.active) return Theme.accent
-                        if (modelData.urgent) return Theme.red
-                        if (wsHover.hovered) return Theme.fgMuted
-                        if (modelData.occupied) return Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.48)
-                        return Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.18)
-                    }
-
-                    Behavior on width {
-                        NumberAnimation { duration: Motion.medium; easing.type: Motion.curveExpo }
-                    }
-                    Behavior on color {
-                        ColorAnimation { duration: Motion.fast }
-                    }
-
-                    HoverHandler { id: wsHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: HyprlandService.switchWorkspaceFromBar(modelData.id)
-                    }
-                }
-            }
+        WorkspaceDots {
+            id: wsDots
+            dotDiameter: 7
+            activeWidth: 23
+            activeHeight: 15
+            dotSpacing: 6
+            digitPixelSize: 9
+            fromBar: true
         }
 
         // Date sits quietly under Workspaces while music occupies the right zone
@@ -252,17 +253,20 @@ Item {
                 anchors.fill: parent
                 source: MediaService.artUrl
                 fillMode: Image.PreserveAspectCrop
+                sourceSize.width: 128
+                sourceSize.height: 128
                 asynchronous: true
+                smooth: true
+                mipmap: true
                 visible: status === Image.Ready
             }
 
-            Text {
+            NihiraIcon {
                 anchors.centerIn: parent
                 visible: artImg.status !== Image.Ready
-                text: MediaService.isPlaying ? "\uf04c" : "\uf04b"
+                name: MediaService.isPlaying ? "pause" : "play"
+                size: 14
                 color: Theme.accent
-                font.family: Theme.iconFont
-                font.pixelSize: 13
             }
 
             Rectangle {
@@ -271,12 +275,11 @@ Item {
                 opacity: artHover.hovered ? 1.0 : 0.0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
 
-                Text {
+                NihiraIcon {
                     anchors.centerIn: parent
-                    text: MediaService.isPlaying ? "\uf04c" : "\uf04b"
+                    name: MediaService.isPlaying ? "pause" : "play"
+                    size: 15
                     color: "#ffffff"
-                    font.family: Theme.iconFont
-                    font.pixelSize: 13
                 }
             }
 

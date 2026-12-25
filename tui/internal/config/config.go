@@ -46,8 +46,6 @@ type AppearanceConfig struct {
 	BodyFont            string  `json:"bodyFont"`
 	MonoFont            string  `json:"monoFont"`
 	FontSize            int     `json:"fontSize"`
-	SpacingUnit         int     `json:"spacingUnit"`
-	RadiusSmall         int     `json:"radiusSmall"`
 	RadiusMedium        int     `json:"radiusMedium"`
 	RadiusPill          int     `json:"radiusPill"`
 	BorderWidth         int     `json:"borderWidth"`
@@ -85,14 +83,12 @@ type ControlCenterConfig struct {
 }
 
 type LauncherConfig struct {
-	MaxResults        int    `json:"maxResults"`
-	CalculatorBackend string `json:"calculatorBackend"`
-	ClipboardBackend  string `json:"clipboardBackend"`
+	MaxResults        int `json:"maxResults"`
+	ClipboardMaxItems int `json:"clipboardMaxItems"`
 }
 
 type NotificationsConfig struct {
-	TimeoutMs  int `json:"timeoutMs"`
-	MaxVisible int `json:"maxVisible"`
+	TimeoutMs int `json:"timeoutMs"`
 }
 
 type WallpaperConfig struct {
@@ -117,6 +113,7 @@ type State struct {
 	NightLight      bool              `json:"nightLight"`
 	ExtractedAccent string            `json:"extractedAccent"`
 	LastWallpapers  map[string]string `json:"lastWallpapers"`
+	AppFrecency     map[string]int    `json:"appFrecency"`
 }
 
 func Default() Config {
@@ -132,8 +129,6 @@ func Default() Config {
 			BodyFont:            "SF Pro Rounded",
 			MonoFont:            "JetBrainsMono Nerd Font",
 			FontSize:            14,
-			SpacingUnit:         4,
-			RadiusSmall:         10,
 			RadiusMedium:        16,
 			RadiusPill:          22,
 			BorderWidth:         1,
@@ -174,12 +169,10 @@ func Default() Config {
 		},
 		Launcher: LauncherConfig{
 			MaxResults:        7,
-			CalculatorBackend: "auto",
-			ClipboardBackend:  "auto",
+			ClipboardMaxItems: 100,
 		},
 		Notifications: NotificationsConfig{
-			TimeoutMs:  5000,
-			MaxVisible: 3,
+			TimeoutMs: 5000,
 		},
 		Wallpaper: WallpaperConfig{
 			Backend:     "auto",
@@ -204,6 +197,7 @@ func DefaultState() State {
 		NightLight:      false,
 		ExtractedAccent: "",
 		LastWallpapers:  map[string]string{},
+		AppFrecency:     map[string]int{},
 	}
 }
 
@@ -279,12 +273,6 @@ func (c *Config) Normalize() {
 	}
 	if c.Appearance.FontSize > 22 {
 		c.Appearance.FontSize = 22
-	}
-	if c.Appearance.SpacingUnit < 2 {
-		c.Appearance.SpacingUnit = 2
-	}
-	if c.Appearance.SpacingUnit > 8 {
-		c.Appearance.SpacingUnit = 8
 	}
 	if c.Appearance.BorderWidth < 0 {
 		c.Appearance.BorderWidth = 0
@@ -362,6 +350,15 @@ func (c *Config) Normalize() {
 	if c.Launcher.MaxResults > 15 {
 		c.Launcher.MaxResults = 15
 	}
+	if c.Launcher.ClipboardMaxItems <= 0 {
+		c.Launcher.ClipboardMaxItems = 100
+	}
+	if c.Launcher.ClipboardMaxItems < 20 {
+		c.Launcher.ClipboardMaxItems = 20
+	}
+	if c.Launcher.ClipboardMaxItems > 500 {
+		c.Launcher.ClipboardMaxItems = 500
+	}
 	if c.Terminal.FloatClass == "" || c.Terminal.FloatClass == "nihira-tui" {
 		c.Terminal.FloatClass = "nihira-shell-tui"
 	}
@@ -395,6 +392,9 @@ func LoadStateFrom(path string) (State, error) {
 	if st.LastWallpapers == nil {
 		st.LastWallpapers = map[string]string{}
 	}
+	if st.AppFrecency == nil {
+		st.AppFrecency = map[string]int{}
+	}
 	return st, nil
 }
 
@@ -405,6 +405,9 @@ func SaveState(st State) error {
 func SaveStateTo(path string, st State) error {
 	if st.LastWallpapers == nil {
 		st.LastWallpapers = map[string]string{}
+	}
+	if st.AppFrecency == nil {
+		st.AppFrecency = map[string]int{}
 	}
 	return writeJSONAtomic(path, st)
 }

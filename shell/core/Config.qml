@@ -80,8 +80,6 @@ Singleton {
                 property string bodyFont: "SF Pro Rounded"
                 property string monoFont: "JetBrainsMono Nerd Font"
                 property int fontSize: 14
-                property int spacingUnit: 4
-                property int radiusSmall: 10
                 property int radiusMedium: 16
                 property int radiusPill: 22
                 property int borderWidth: 1
@@ -128,13 +126,11 @@ Singleton {
 
             property JsonObject launcher: JsonObject {
                 property int maxResults: 7
-                property string calculatorBackend: "auto"
-                property string clipboardBackend: "auto"
+                property int clipboardMaxItems: 100
             }
 
             property JsonObject notifications: JsonObject {
                 property int timeoutMs: 5000
-                property int maxVisible: 3
             }
 
             property JsonObject wallpaper: JsonObject {

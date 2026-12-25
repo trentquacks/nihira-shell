@@ -1,10 +1,11 @@
 import QtQuick
 import "../core"
+import "../components"
 
 // Spacious Dynamite-scale Power Menu Pill (480 x 146):
 // - 5 large elevated borderless circular discs (Lock, Logout, Suspend, Reboot, Shutdown)
 // - Single large, crisp, rounded dynamic label below (shows action name only until pressed!)
-// - Lock & Suspend run immediately; Logout, Reboot & Shutdown commit by press-and-hold
+// - Lock runs immediately; Logout, Suspend, Reboot & Shutdown commit by press-and-hold
 //   (draws ONLY a clean rounded progress arc line — no background border ring!)
 Item {
     id: root
@@ -24,11 +25,11 @@ Item {
     property real _lastMouseY: -1
 
     readonly property var actions: [
-        { id: "lock",     icon: "\uf023", label: "Lock",     holdingLabel: "Locking...",        danger: false, holdToConfirm: false },
-        { id: "logout",   icon: "\uf08b", label: "Logout",   holdingLabel: "Hold to Logout",    danger: false, holdToConfirm: true  },
-        { id: "suspend",  icon: "\uf186", label: "Suspend",  holdingLabel: "Hold to Suspend",   danger: false, holdToConfirm: true  },
-        { id: "reboot",   icon: "\uf021", label: "Reboot",   holdingLabel: "Hold to Reboot",    danger: true,  holdToConfirm: true  },
-        { id: "shutdown", icon: "\uf011", label: "Shutdown", holdingLabel: "Hold to Shutdown",  danger: true,  holdToConfirm: true  }
+        { id: "lock",     icon: "lock",    label: "Lock",     holdingLabel: "Locking...",        danger: false, holdToConfirm: false },
+        { id: "logout",   icon: "logout",  label: "Logout",   holdingLabel: "Hold to Logout",    danger: false, holdToConfirm: true  },
+        { id: "suspend",  icon: "moon",    label: "Suspend",  holdingLabel: "Hold to Suspend",   danger: false, holdToConfirm: true  },
+        { id: "reboot",   icon: "refresh", label: "Reboot",   holdingLabel: "Hold to Reboot",    danger: true,  holdToConfirm: true  },
+        { id: "shutdown", icon: "power",   label: "Shutdown", holdingLabel: "Hold to Shutdown",  danger: true,  holdToConfirm: true  }
     ]
 
     readonly property var currentAction: actions[Math.max(0, Math.min(actions.length - 1, selectedIndex))]
@@ -36,19 +37,29 @@ Item {
 
     width: layoutWidth
     height: layoutHeight
-    opacity: active ? 1.0 : 0.0
-    visible: opacity > 0.01
+    opacity: 0.0
+    visible: active || opacity > 0.01
     focus: active
+    state: active ? "active" : ""
 
-    Behavior on opacity {
-        SequentialAnimation {
-            PauseAnimation { duration: root.active ? Motion.ms(45) : 0 }
-            NumberAnimation {
-                duration: root.active ? Motion.ms(175) : Motion.ms(90)
-                easing.type: root.active ? Easing.OutCubic : Easing.OutQuad
-            }
-        }
+    states: State {
+        name: "active"
+        PropertyChanges { target: root; opacity: 1.0 }
     }
+
+    transitions: [
+        Transition {
+            to: "active"
+            SequentialAnimation {
+                PauseAnimation { duration: Motion.ms(45) }
+                NumberAnimation { property: "opacity"; duration: Motion.ms(175); easing.type: Easing.OutCubic }
+            }
+        },
+        Transition {
+            from: "active"
+            NumberAnimation { property: "opacity"; duration: Motion.ms(90); easing.type: Easing.OutQuad }
+        }
+    ]
 
     onSelectedIndexChanged: {
         showTapHoldHint = false
@@ -65,10 +76,21 @@ Item {
             _lastMouseX = -1
             _lastMouseY = -1
             forceActiveFocus()
+            focusTimer.restart()
         } else {
+            focus = false
             showTapHoldHint = false
             tapHintTimer.stop()
             cancelHold(false)
+        }
+    }
+
+    Timer {
+        id: focusTimer
+        interval: 20
+        repeat: false
+        onTriggered: {
+            if (root.active) root.forceActiveFocus()
         }
     }
 
@@ -255,12 +277,11 @@ Item {
                             ColorAnimation { duration: Motion.fast }
                         }
 
-                        Text {
+                        NihiraIcon {
                             anchors.centerIn: parent
-                            text: pwrItem.modelData.icon
+                            name: pwrItem.modelData.icon
+                            size: 24
                             color: pwrItem.focused ? pwrItem.activeFg : Theme.fg
-                            font.family: Theme.iconFont
-                            font.pixelSize: 21
 
                             Behavior on color {
                                 ColorAnimation { duration: Motion.fast }

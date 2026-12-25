@@ -67,6 +67,10 @@ Singleton {
         // delegates while the overlay is closing.
     }
 
+    Process {
+        id: syncProc
+    }
+
     function refresh() {
         _buf = ""
         loading = true
@@ -80,5 +84,19 @@ Singleton {
         applyProc.running = false
         applyProc.command = ["nihira-shell", "theme", "set", themeId]
         applyProc.running = true
+    }
+
+    function syncHook(surfaceOverride, trigger) {
+        if (!Config.hooks || (Config.hooks.onThemeChange || "").trim() === "") return
+        const args = ["nihira-shell", "theme", "sync"]
+        if (surfaceOverride === "solid" || surfaceOverride === "glass") {
+            args.push("--surface", surfaceOverride)
+        }
+        if (trigger && trigger !== "") {
+            args.push("--trigger", trigger)
+        }
+        syncProc.running = false
+        syncProc.command = args
+        syncProc.running = true
     }
 }

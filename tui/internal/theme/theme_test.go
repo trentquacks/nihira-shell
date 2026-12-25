@@ -85,6 +85,71 @@ func TestExtractAccentAndList(t *testing.T) {
 	}
 }
 
+func TestResolveAccentPrecedence(t *testing.T) {
+	base := Fallback()
+	if got := ResolveAccent(base, "#ff00aa", true, "#00ffaa"); got != "#ff00aa" {
+		t.Fatalf("expected accentOverride to win, got %q", got)
+	}
+	if got := ResolveAccent(base, "not-hex", true, "#00ffaa"); got != "#00ffaa" {
+		t.Fatalf("expected extractedAccent when override invalid, got %q", got)
+	}
+	if got := ResolveAccent(base, "", false, "#00ffaa"); got != base.Colors.Accent {
+		t.Fatalf("expected palette accent when accentFromWallpaper=false, got %q", got)
+	}
+}
+
+func TestRunHookWaitPlaceholdersAndEnv(t *testing.T) {
+	outFile := filepath.Join(t.TempDir(), "hook-out.txt")
+	cmd := `printf '%s|%s|%s|%s|%s|%s|%s|%s|%s' "$NIHIRA_THEME" "$NIHIRA_MODE" "$NIHIRA_SURFACE" "$NIHIRA_ACCENT" "$NIHIRA_GLASS_OPACITY" "$NIHIRA_TRIGGER" "{id}" "{surface}" "{trigger}" > ` + outFile
+
+	err := RunHookWait(cmd, HookContext{
+		ThemeID:      "catppuccin-mocha",
+		ThemeMode:    "dark",
+		SurfaceMode:  "glass",
+		Accent:       "#cba6f7",
+		GlassOpacity: 0.78,
+		Trigger:      "startup",
+	})
+	if err != nil {
+		t.Fatalf("RunHookWait failed: %v", err)
+	}
+	raw, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("read hook output: %v", err)
+	}
+	want := "catppuccin-mocha|dark|glass|#cba6f7|0.78|startup|catppuccin-mocha|glass|startup"
+	if string(raw) != want {
+		t.Fatalf("hook output mismatch:\n got: %q\nwant: %q", string(raw), want)
+	}
+}
+
+func TestRunHookSanitizesUnsafeTokens(t *testing.T) {
+	outFile := filepath.Join(t.TempDir(), "safe-out.txt")
+	pwnFile := filepath.Join(t.TempDir(), "pwned")
+	cmd := `printf '%s|%s' "{id}" "{trigger}" > ` + outFile
+
+	err := RunHookWait(cmd, HookContext{
+		ThemeID:     "bad; touch " + pwnFile + " #",
+		ThemeMode:   "invalid",
+		SurfaceMode: "invalid",
+		Accent:      "; touch " + pwnFile,
+		Trigger:     "sync; touch " + pwnFile,
+	})
+	if err != nil {
+		t.Fatalf("RunHookWait failed: %v", err)
+	}
+	if _, statErr := os.Stat(pwnFile); statErr == nil {
+		t.Fatalf("unsafe hook token executed shell command")
+	}
+	raw, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("read safe-out: %v", err)
+	}
+	if strings.Contains(string(raw), ";") || strings.Contains(string(raw), " ") {
+		t.Fatalf("expected sanitized placeholder tokens, got %q", string(raw))
+	}
+}
+
 func parseHexChannels(h string) ([3]int, error) {
 	var out [3]int
 	for i := 0; i < 3; i++ {

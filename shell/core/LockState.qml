@@ -13,6 +13,10 @@ Singleton {
     property string wallpaperUrl: ""
     property string frostedPatchUrl: ""
     property string _lastFrostKey: ""
+    property int _lastMonW: 0
+    property int _lastMonH: 0
+    property int _lastBoxW: 0
+    property int _lastBoxH: 0
 
     readonly property string stateWallpaper: {
         const map = Config.state.lastWallpapers || ({})
@@ -21,7 +25,22 @@ Singleton {
 
     onStateWallpaperChanged: {
         _lastFrostKey = ""
-        syncWallpaper()
+        if (stateWallpaper) {
+            wallpaperUrl = _toFileUrl(stateWallpaper)
+        }
+        // Defer background frost blur until after awww finishes its 0.85s wallpaper transition
+        if (!locked) {
+            frostDelayTimer.restart()
+        } else {
+            syncWallpaper()
+        }
+    }
+
+    Timer {
+        id: frostDelayTimer
+        interval: 1000
+        repeat: false
+        onTriggered: root.prewarmFrost()
     }
 
     Component.onCompleted: syncWallpaper()
@@ -43,9 +62,18 @@ Singleton {
     }
 
     function prewarmFrost() {
-        if (wallpaperUrl && _lastFrostKey === "") {
-            requestFrostedPatch(1920, 1080, 1080, 460)
+        if (!wallpaperUrl || _lastFrostKey !== "") return
+        let mw = _lastMonW
+        let mh = _lastMonH
+        if (mw <= 0 || mh <= 0) {
+            const screens = Quickshell.screens
+            const scr = (screens && screens.length > 0) ? screens[0] : null
+            mw = scr ? Math.round(scr.width) : 1920
+            mh = scr ? Math.round(scr.height) : 1080
         }
+        const bw = _lastBoxW > 0 ? _lastBoxW : Math.min(mw, Math.max(420, Math.round(mw * 0.56)))
+        const bh = _lastBoxH > 0 ? _lastBoxH : Math.min(mh, Math.max(260, Math.round(mh * 0.43)))
+        requestFrostedPatch(mw, mh, bw, bh)
     }
 
     function requestFrostedPatch(monW, monH, boxW, boxH) {
@@ -53,6 +81,10 @@ Singleton {
         const mh = Math.max(240, Math.round(monH || 1080))
         const bw = Math.max(200, Math.round(boxW || 960))
         const bh = Math.max(120, Math.round(boxH || 360))
+        _lastMonW = mw
+        _lastMonH = mh
+        _lastBoxW = bw
+        _lastBoxH = bh
         const key = wallpaperUrl + "|" + mw + "x" + mh + "|" + bw + "x" + bh
         if (key === _lastFrostKey && frostedPatchUrl !== "") return
         _lastFrostKey = key

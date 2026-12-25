@@ -3,16 +3,44 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEV_MODE="false"
+UNINSTALL_MODE="false"
+PURGE_CONFIG="false"
 
-if [[ "${1:-}" == "--dev" ]]; then
-  DEV_MODE="true"
-fi
+for arg in "$@"; do
+  case "$arg" in
+    --dev)       DEV_MODE="true" ;;
+    --uninstall) UNINSTALL_MODE="true" ;;
+    --purge)     PURGE_CONFIG="true" ;;
+    *)
+      echo "Usage: $0 [--dev | --uninstall [--purge]]" >&2
+      exit 1
+      ;;
+  esac
+done
 
 BIN_DIR="${HOME}/.local/bin"
 QS_DIR="${HOME}/.config/quickshell/nihira-shell"
 CFG_DIR="${HOME}/.config/nihira-shell"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/nihira-shell"
 THEMES_DIR="${CFG_DIR}/themes"
 WALLPAPERS_DIR="${CFG_DIR}/wallpapers"
+
+if [[ "$UNINSTALL_MODE" == "true" ]]; then
+  rm -f "$BIN_DIR/nihira-shell" "$BIN_DIR/nihira"
+  rm -rf "$QS_DIR"
+  echo "Removed binary and Quickshell config:"
+  echo "  $BIN_DIR/nihira-shell"
+  echo "  $QS_DIR"
+  if [[ "$PURGE_CONFIG" == "true" ]]; then
+    rm -rf "$CFG_DIR" "$STATE_DIR"
+    echo "Purged user config and state directories:"
+    echo "  $CFG_DIR"
+    echo "  $STATE_DIR"
+  else
+    echo "Preserved user config & state in $CFG_DIR and $STATE_DIR (pass --purge to remove)"
+  fi
+  exit 0
+fi
 
 mkdir -p "$BIN_DIR" "$(dirname "$QS_DIR")" "$THEMES_DIR" "$WALLPAPERS_DIR"
 

@@ -3,6 +3,7 @@ import QtQuick.Effects
 import Quickshell.Widgets
 import "../core"
 import "../services"
+import "../components"
 
 // Theme Switcher — Option A (144fps Unified GPU focusT + Calm Unselected Rows + Seamless Gradient)
 // - Uses a persistent Flickable + Column + Repeater (zero dynamic ListView delegate recycling/incubation
@@ -52,22 +53,32 @@ Item {
         return 92 + compactCount * 54 + Math.max(0, visibleRows - 1) * 6 + 20
     }
 
-    readonly property int desiredHeight: 54 + 1 + listHeight
+    readonly property int desiredHeight: 52 + listHeight
 
     width: layoutWidth
     height: desiredHeight
-    opacity: active ? 1.0 : 0.0
-    visible: opacity > 0.01
+    opacity: 0.0
+    visible: active || opacity > 0.01
+    state: active ? "active" : ""
 
-    Behavior on opacity {
-        SequentialAnimation {
-            PauseAnimation { duration: root.active ? Motion.ms(35) : 0 }
-            NumberAnimation {
-                duration: root.active ? Motion.ms(150) : Motion.ms(85)
-                easing.type: root.active ? Easing.OutCubic : Easing.OutQuad
-            }
-        }
+    states: State {
+        name: "active"
+        PropertyChanges { target: root; opacity: 1.0 }
     }
+
+    transitions: [
+        Transition {
+            to: "active"
+            SequentialAnimation {
+                PauseAnimation { duration: Motion.ms(35) }
+                NumberAnimation { property: "opacity"; duration: Motion.ms(150); easing.type: Easing.OutCubic }
+            }
+        },
+        Transition {
+            from: "active"
+            NumberAnimation { property: "opacity"; duration: Motion.ms(85); easing.type: Easing.OutQuad }
+        }
+    ]
 
     function _mixColor(c1, c2, t) {
         return Qt.rgba(
@@ -153,10 +164,18 @@ Item {
             themeSearchInput.text = ""
             ThemeService.refresh()
             _syncToActiveTheme()
+            themeSearchInput.forceActiveFocus()
             focusTimer.restart()
         } else {
             scrollAnim.stop()
             themeSearchInput.focus = false
+        }
+    }
+
+    Keys.onPressed: event => {
+        if (root.active && event.key === Qt.Key_Escape) {
+            IslandState.close()
+            event.accepted = true
         }
     }
 
@@ -190,10 +209,10 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // Search Header + Counter
+        // Borderless Search Header + Counter (zero breaklines)
         Item {
             width: parent.width
-            height: 54
+            height: 52
 
             Row {
                 anchors.fill: parent
@@ -201,12 +220,13 @@ Item {
                 anchors.rightMargin: 18
                 spacing: 12
 
-                Text {
+                NihiraIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "\uf002"
+                    name: "search"
+                    size: 15
                     color: root.query !== "" ? Theme.accent : Theme.fgMuted
-                    font.family: Theme.iconFont
-                    font.pixelSize: 15
+
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
 
                 Item {
@@ -277,12 +297,6 @@ Item {
                     font.weight: Font.Medium
                 }
             }
-        }
-
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: Qt.rgba(1, 1, 1, Theme.isLight ? 0.10 : 0.08)
         }
 
         // Persistent Theme List (zero dynamic delegate incubation/destruction)

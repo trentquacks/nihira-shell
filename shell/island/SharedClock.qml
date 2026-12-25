@@ -15,16 +15,17 @@ Item {
     property int hoverHeight: 82
     property int controlCenterWidth: 436
     property int idleDotOffset: 0
+    property bool hiddenBySubpage: false
 
     signal clicked()
 
     readonly property bool shown:
         IslandState.mode === "idle" ||
         IslandState.mode === "hover" ||
-        IslandState.mode === "controlCenter"
+        (IslandState.mode === "controlCenter" && !hiddenBySubpage)
 
     readonly property bool clickable:
-        IslandState.mode === "hover" || IslandState.mode === "controlCenter"
+        IslandState.mode === "hover" || (IslandState.mode === "controlCenter" && !hiddenBySubpage)
 
     readonly property int baseFontSize: Math.max(28, Theme.fontSizeDisplay + 6)
     readonly property real targetFontSize: {
@@ -44,8 +45,11 @@ Item {
     }
 
     // 0.0 = centered (Idle / Hover) | 1.0 = top-left Control Center header slot (x = 22 inside 436px)
-    property real ccBlend: IslandState.mode === "controlCenter" ? 1.0 : 0.0
+    // Reset silently to 0.0 whenever hidden on a subpage so closing straight from a subpage
+    // fades the clock back in dead-center instead of sliding in from the top-left corner.
+    property real ccBlend: (IslandState.mode === "controlCenter" && !hiddenBySubpage) ? 1.0 : 0.0
     Behavior on ccBlend {
+        enabled: root.shown && root.opacity > 0.1
         NumberAnimation { duration: Motion.morph; easing.type: Motion.curveExpo }
     }
 
@@ -74,7 +78,7 @@ Item {
     visible: opacity > 0.01
 
     Behavior on opacity {
-        NumberAnimation { duration: Motion.fast; easing.type: Motion.curveOut }
+        NumberAnimation { duration: root.shown ? Motion.fast : Motion.ms(65); easing.type: Motion.curveOut }
     }
 
     Text {

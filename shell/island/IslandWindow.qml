@@ -10,6 +10,9 @@ PanelWindow {
     id: window
 
     required property var targetScreen
+    required property string formattedTime
+    required property string formattedDate
+    required property string bootTimeText
     signal openSettingsRequested()
 
     screen: targetScreen
@@ -20,8 +23,9 @@ PanelWindow {
         right: true
     }
 
-    // Generous invisible canvas so morphing into Control Center + Audio Mixer never resizes the surface
-    implicitHeight: 760
+    // Full-monitor transparent canvas (without bottom anchor so top exclusiveZone stays intact!)
+    // so backdropCatcher catches outside clicks all the way to the bottom/side screen edges.
+    implicitHeight: targetScreen ? targetScreen.height : 1080
     color: "transparent"
 
     // Optional exclusive zone so tiled windows sit cleanly below the idle pill with a breathing gap.
@@ -32,29 +36,18 @@ PanelWindow {
         : 0
 
     WlrLayershell.namespace: "nihira-shell-island"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: {
-        if (IslandState.mode === "launcher" ||
-            IslandState.mode === "mediaPlayer" ||
-            IslandState.mode === "themePicker" ||
-            IslandState.mode === "wallpaperPicker" ||
-            IslandState.mode === "powerMenu") {
-            return WlrKeyboardFocus.Exclusive
-        }
-        if (IslandState.mode === "controlCenter") {
-            return WlrKeyboardFocus.OnDemand
-        }
-        return WlrKeyboardFocus.None
-    }
+    // Stay on Top while idle/hover so true fullscreen apps (YouTube, games) cover the pill automatically,
+    // elevating to Overlay only for explicit interactive panels, OSDs, or notifications.
+    WlrLayershell.layer: (IslandState.isInteractive || IslandState.mode === "osd" || IslandState.mode === "notification")
+        ? WlrLayer.Overlay
+        : WlrLayer.Top
+    WlrLayershell.keyboardFocus: IslandState.isInteractive
+        ? WlrKeyboardFocus.Exclusive
+        : WlrKeyboardFocus.None
 
     // Click-through everywhere except the floating island (or backdrop when an interactive panel is open)
     mask: Region {
         item: IslandState.isInteractive ? backdropCatcher : pillHitbox
-    }
-
-    SystemClock {
-        id: sysClock
-        precision: SystemClock.Minutes
     }
 
     // Background pre-cache of active wallpaper in Qt's scenegraph so LockScreen renders Frame 1 with 0ms stall
@@ -62,118 +55,26 @@ PanelWindow {
         width: 1
         height: 1
         opacity: 0.0
-        visible: true
+        visible: window.visible
         asynchronous: true
         cache: true
-        source: LockState.wallpaperUrl
-    }
-
-    readonly property string formattedTime: Qt.formatDateTime(
-        sysClock.date,
-        Config.island.clock24h ? "HH:mm" : "h:mm AP"
-    )
-    readonly property string formattedDate: {
-        const fmt = Config.island.dateFormat || "ddd, MMM d"
-        // Compact Layout A Hover Bar uses abbreviated weekday & month ("Thu, Dec 24")
-        const effectiveFmt = (fmt === "dddd, MMMM d") ? "ddd, MMM d" : fmt
-        return Qt.formatDateTime(sysClock.date, effectiveFmt)
-    }
-    property string bootTimeText: Qt.formatDateTime(new Date(), "HH:mm")
-
-    // Automatic PipeWire volume / mute & Hyprland workspace OSDs
-    property bool _audioInitialized: false
-    property real _lastAudioVol: -1
-    property bool _lastAudioMuted: false
-    property int _lastWorkspaceId: -1
-
-    Timer {
-        id: audioInitTimer
-        interval: 900
-        running: true
-        repeat: false
-        onTriggered: {
-            window._lastAudioVol = AudioService.volume
-            window._lastAudioMuted = AudioService.muted
-            window._lastWorkspaceId = HyprlandService.activeWorkspaceId
-            window._audioInitialized = true
-        }
-    }
-
-    Connections {
-        target: AudioService
-        function onVolumeChanged() {
-            if (!window._audioInitialized) return
-            if (Math.abs(AudioService.volume - window._lastAudioVol) < 0.005) return
-            window._lastAudioVol = AudioService.volume
-            if (IslandState.mode === "idle" || IslandState.mode === "hover" || IslandState.mode === "mediaPlayer" || IslandState.mode === "osd") {
-                IslandState.showOsd("volume", "", AudioService.volume, 1400)
-            }
-        }
-        function onMutedChanged() {
-            if (!window._audioInitialized) return
-            if (AudioService.muted === window._lastAudioMuted) return
-            window._lastAudioMuted = AudioService.muted
-            if (IslandState.mode === "idle" || IslandState.mode === "hover" || IslandState.mode === "mediaPlayer" || IslandState.mode === "osd") {
-                IslandState.showOsd("volume", "", AudioService.volume, 1400)
-            }
-        }
-    }
-
-    Connections {
-        target: HyprlandService
-        function onActiveWorkspaceIdChanged() {
-            if (!window._audioInitialized) return
-            if (HyprlandService.activeWorkspaceId === window._lastWorkspaceId) return
-            window._lastWorkspaceId = HyprlandService.activeWorkspaceId
-            if (HyprlandService.suppressNextOsd) {
-                HyprlandService.suppressNextOsd = false
-                return
-            }
-            if (IslandState.mode === "idle" || IslandState.mode === "hover" || IslandState.mode === "mediaPlayer" || IslandState.mode === "osd") {
-                IslandState.showOsd("workspace", String(HyprlandService.activeWorkspaceId), -1, 1200)
-            }
-        }
-    }
-
-    // Automatic subtle track-change pulse OSD when song changes in idle mode
-    Connections {
-        target: MediaService
-        function onTrackChanged(trackTitle, trackArtist) {
-            if (IslandState.mode === "idle") {
-                IslandState.showOsd("media", trackTitle, -1, 2400, trackArtist, MediaService.artUrl)
-            }
-        }
-    }
-
-    // Automatic Caps Lock On/Off OSD when pressed on desktop
-    Connections {
-        target: SystemService
-        function onCapsLockToggled(enabled) {
-            if (LockState.locked) return
-            if (IslandState.mode === "idle" || IslandState.mode === "hover" || IslandState.mode === "mediaPlayer" || IslandState.mode === "osd") {
-                IslandState.showOsd(
-                    enabled ? "capslock-on" : "capslock-off",
-                    enabled ? "Caps Lock On" : "Caps Lock Off",
-                    -1,
-                    1200
-                )
-            }
-        }
+        source: window.visible ? LockState.wallpaperUrl : ""
     }
 
     // Dismiss on Escape when interactive (views with key handlers handle Escape directly)
     Shortcut {
         sequence: "Escape"
-        enabled: IslandState.isInteractive && IslandState.mode !== "launcher" && IslandState.mode !== "mediaPlayer" && IslandState.mode !== "themePicker" && IslandState.mode !== "wallpaperPicker" && IslandState.mode !== "powerMenu"
+        enabled: window.visible && IslandState.isInteractive && IslandState.mode !== "controlCenter" && IslandState.mode !== "launcher" && IslandState.mode !== "clipboard" && IslandState.mode !== "mediaPlayer" && IslandState.mode !== "themePicker" && IslandState.mode !== "wallpaperPicker" && IslandState.mode !== "powerMenu"
         onActivated: IslandState.close()
     }
 
-    // Full-area outside click catcher when interactive
+    // Full-screen outside click catcher when interactive (dismisses immediately on any click outside capsule)
     MouseArea {
         id: backdropCatcher
         anchors.fill: parent
         enabled: IslandState.isInteractive
-        onClicked: mouse => {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onPressed: mouse => {
             const p = mapToItem(islandContainer, mouse.x, mouse.y)
             if (p.x < 0 || p.y < 0 || p.x > islandContainer.width || p.y > islandContainer.height) {
                 IslandState.close()
@@ -210,9 +111,7 @@ PanelWindow {
         HoverHandler {
             enabled: osdHoverFootprint.active
             onHoveredChanged: {
-                if (osdHoverFootprint.active && !hovered) {
-                    IslandState.setHoverFootprintInside(false)
-                }
+                IslandState.setHoverFootprintInside(osdHoverFootprint.active && hovered)
             }
         }
 
@@ -272,7 +171,8 @@ PanelWindow {
             case "notification": return 416
             case "controlCenter": return 436
             case "mediaPlayer": return mediaPlayerView.layoutWidth
-            case "launcher": return launcherView.layoutWidth
+            case "launcher": return appLauncherView.layoutWidth
+            case "clipboard": return clipboardView.layoutWidth
             case "themePicker": return themeSwitcherView.layoutWidth
             case "wallpaperPicker": return wallpaperPickerView.layoutWidth
             case "powerMenu": return powerMenuView.layoutWidth
@@ -285,9 +185,10 @@ PanelWindow {
             case "hover": return hoverBarView.layoutHeight
             case "osd": return osdView.desiredHeight
             case "notification": return notificationToastView.desiredHeight
-            case "controlCenter": return Math.max(300, controlCenterView.targetContentHeight)
+            case "controlCenter": return Math.max(220, controlCenterView.targetContentHeight)
             case "mediaPlayer": return mediaPlayerView.layoutHeight
-            case "launcher": return launcherView.desiredHeight
+            case "launcher": return appLauncherView.desiredHeight
+            case "clipboard": return clipboardView.desiredHeight
             case "themePicker": return themeSwitcherView.desiredHeight
             case "wallpaperPicker": return wallpaperPickerView.desiredHeight
             case "powerMenu": return powerMenuView.layoutHeight
@@ -306,7 +207,7 @@ PanelWindow {
         }
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.max(0, Config.island.topMargin)
+        y: Math.max(0, Config.island.topMargin) + notificationToastView.capsuleOffsetY
 
         width: targetWidth
         height: targetHeight
@@ -343,25 +244,21 @@ PanelWindow {
             onWheel: event => window.handlePillWheel(event)
         }
 
-        // Idle activity dots anchored cleanly in the top idle-pill slot (never floats mid-panel during collapse)
+        // Idle activity dots locked in opacity & position with SharedClock (zero overlap on expand or OSD switch)
         IdlePillView {
             id: idleDots
-            readonly property bool showInIdle: IslandState.mode === "idle"
-            x: Math.round((islandContainer.width + Math.ceil(idleClockMetrics.width) - extraWidth) * 0.5 + 8)
-            y: Math.round((islandContainer.idleHeight - height) * 0.5)
+            readonly property bool keepBesideClock: !sharedClock.shown || IslandState.mode === "idle"
+            property real idleOnlyFade: keepBesideClock ? 1.0 : 0.0
+
+            Behavior on idleOnlyFade {
+                NumberAnimation { duration: Motion.ms(60); easing.type: Motion.curveOut }
+            }
+
+            x: Math.round(sharedClock.x + sharedClock.width + 8)
+            y: Math.round(sharedClock.y + (sharedClock.height - height) * 0.5)
             mediaActive: MediaService.isPlaying
             hasUnreadNotifications: NotificationService.hasUnread
-            opacity: showInIdle ? 1.0 : 0.0
-
-            Behavior on opacity {
-                SequentialAnimation {
-                    PauseAnimation { duration: idleDots.showInIdle ? Motion.ms(115) : 0 }
-                    NumberAnimation {
-                        duration: idleDots.showInIdle ? Motion.ms(150) : Motion.ms(85)
-                        easing.type: Easing.OutCubic
-                    }
-                }
-            }
+            opacity: idleOnlyFade * sharedClock.opacity * Math.max(0.0, 1.0 - sharedClock.ccBlend * 2.2)
         }
 
         // Stage 1: Layout A Symmetrical Center-Clock Hover Bar (fixed target width centered inside clipped capsule)
@@ -391,12 +288,12 @@ PanelWindow {
             anchors.top: parent.top
             capsuleRadius: Math.max(0, Math.round(islandContainer.radius) - Theme.borderWidth)
             onOpenAudioMixerRequested: {
-                controlCenterView.audioMixerExpanded = true
+                controlCenterView.openSubpage("audio")
                 IslandState.openMode("controlCenter")
             }
         }
 
-        // Shared-Element Gliding Clock (sits cleanly above Idle, Hover, and ControlCenter)
+        // Shared-Element Gliding Clock (sits cleanly above Idle, Hover, and ControlCenter main page)
         SharedClock {
             id: sharedClock
             z: 10
@@ -404,7 +301,8 @@ PanelWindow {
             containerWidth: islandContainer.width
             containerHeight: islandContainer.height
             idleHeight: islandContainer.idleHeight
-            idleDotOffset: IslandState.mode === "idle" ? idleDots.extraWidth : 0
+            idleDotOffset: (!sharedClock.shown || IslandState.mode === "idle") ? idleDots.extraWidth : 0
+            hiddenBySubpage: IslandState.mode === "controlCenter" && controlCenterView.activePage !== "main"
             onClicked: {
                 if (IslandState.mode === "hover") {
                     IslandState.openMode("controlCenter")
@@ -428,9 +326,16 @@ PanelWindow {
             anchors.top: parent.top
         }
 
-        // Unified Morphing Launcher (Apps + Clipboard + Calculator)
-        LauncherView {
-            id: launcherView
+        // Apps A — Minimal Speed List App Launcher (440px)
+        AppLauncherView {
+            id: appLauncherView
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+        }
+
+        // Direction A — Split-Preview Clipboard History (580px)
+        ClipboardView {
+            id: clipboardView
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
         }

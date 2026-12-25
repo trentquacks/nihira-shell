@@ -10,7 +10,9 @@ Singleton {
     id: root
 
     readonly property var defaultSink: Pipewire.defaultAudioSink
+    readonly property var defaultSource: Pipewire.defaultAudioSource
     readonly property bool ready: Pipewire.ready && defaultSink !== null && defaultSink !== undefined
+    readonly property bool hasMic: Pipewire.ready && defaultSource !== null && defaultSource !== undefined
 
     readonly property var allNodes: Pipewire.nodes ? Pipewire.nodes.values : []
 
@@ -21,6 +23,21 @@ Singleton {
             const n = allNodes[i]
             if (!n || !n.ready) continue
             if (n.isSink && !n.isStream && n.audio) {
+                out.push(n)
+            }
+        }
+        return out
+    }
+
+    // Input devices (microphones & virtual audio sources, excluding sink monitors & streams)
+    readonly property var sources: {
+        const out = []
+        for (let i = 0; i < allNodes.length; i++) {
+            const n = allNodes[i]
+            if (!n || !n.ready) continue
+            if (!n.isSink && !n.isStream && n.audio && (n.type & PwNodeType.AudioSource) !== 0) {
+                const nm = String(n.name || "")
+                if (nm.endsWith(".monitor")) continue
                 out.push(n)
             }
         }
@@ -40,13 +57,15 @@ Singleton {
         return out
     }
 
-    // Keep PipeWire audio metadata reactive for default sink + all sinks + app streams
+    // Keep PipeWire audio metadata reactive for default sink/source + all sinks/sources + app streams
     PwObjectTracker {
         id: sinkTracker
         objects: {
             const list = []
             if (root.defaultSink) list.push(root.defaultSink)
+            if (root.defaultSource) list.push(root.defaultSource)
             for (let i = 0; i < root.sinks.length; i++) list.push(root.sinks[i])
+            for (let i = 0; i < root.sources.length; i++) list.push(root.sources[i])
             for (let i = 0; i < root.streams.length; i++) list.push(root.streams[i])
             return list
         }
@@ -67,6 +86,9 @@ Singleton {
     property real energy: 0.0
     property real stereoBalance: 0.0
     property bool _fftAvailable: true
+    property int _fftConsecutiveFails: 0
+    property double _fftCooldownUntilMs: 0
+    property double _fftStartedAtMs: 0
 
     // Fired on every real musical note / transient onset:
     // band: 0=bass/kick, 1=mid/piano/melody, 2=high/sparkle
@@ -75,7 +97,12 @@ Singleton {
 
     onPeakMonitorActiveChanged: {
         if (peakMonitorActive) {
+            // Allow FFT recovery after transient suspend/PipeWire hiccups once cooldown expires
+            if (!_fftAvailable && _fftConsecutiveFails < 5 && Date.now() >= _fftCooldownUntilMs) {
+                _fftAvailable = true
+            }
             if (_fftAvailable) {
+                _fftStartedAtMs = Date.now()
                 fftProc.command = ["nihira-shell", "audio-fft", "--sensitivity", root.orbSensitivity.toFixed(2)]
                 fftProc.running = true
             }
@@ -118,7 +145,12 @@ Singleton {
                 const onsetStr = parseFloat(parts[5])
                 const pitch = parseFloat(parts[6])
 
-                if (!isNaN(b)) root.bassEnergy = b
+                if (!isNaN(b)) {
+                    root.bassEnergy = b
+                    if (root._fftConsecutiveFails > 0 && Date.now() - root._fftStartedAtMs > 3000) {
+                        root._fftConsecutiveFails = 0
+                    }
+                }
                 if (!isNaN(m)) root.midEnergy = m
                 if (!isNaN(h)) root.highEnergy = h
                 if (!isNaN(bal)) root.stereoBalance = bal
@@ -132,7 +164,9 @@ Singleton {
 
         onExited: (code, status) => {
             if (root.peakMonitorActive && code !== 0) {
-                // Gracefully fall back to native PipeWire peak monitor if parec/pw-cat unavailable
+                // Fall back to PipeWire peak monitor immediately, then retry FFT after a 15s cooldown
+                root._fftConsecutiveFails++
+                root._fftCooldownUntilMs = Date.now() + 15000
                 root._fftAvailable = false
             }
         }
@@ -198,6 +232,16 @@ Singleton {
     readonly property bool muted: defaultSink && defaultSink.audio ? !!defaultSink.audio.muted : false
     readonly property string sinkName: nodeLabel(defaultSink) || "Output"
 
+    readonly property real micVolume: {
+        if (!defaultSource || !defaultSource.audio) return 0
+        const v = defaultSource.audio.volume
+        if (isNaN(v)) return 0
+        return Math.max(0, Math.min(1.0, v))
+    }
+
+    readonly property bool micMuted: defaultSource && defaultSource.audio ? !!defaultSource.audio.muted : false
+    readonly property string sourceName: nodeLabel(defaultSource) || "Microphone"
+
     function nodeLabel(node) {
         if (!node) return ""
         if (node.properties && node.properties["application.name"]) {
@@ -237,5 +281,28 @@ Singleton {
     function setDefaultSink(node) {
         if (!node) return
         Pipewire.preferredDefaultAudioSink = node
+    }
+
+    function setMicVolume(v) {
+        if (!defaultSource || !defaultSource.audio) return
+        const clamped = Math.max(0.0, Math.min(1.0, v))
+        defaultSource.audio.volume = clamped
+        if (clamped > 0 && defaultSource.audio.muted) {
+            defaultSource.audio.muted = false
+        }
+    }
+
+    function stepMicVolume(delta) {
+        setMicVolume(micVolume + delta)
+    }
+
+    function toggleMicMute() {
+        if (!defaultSource || !defaultSource.audio) return
+        defaultSource.audio.muted = !defaultSource.audio.muted
+    }
+
+    function setDefaultSource(node) {
+        if (!node) return
+        Pipewire.preferredDefaultAudioSource = node
     }
 }

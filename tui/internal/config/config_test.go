@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ func TestSaveLoadRoundTripAndNormalize(t *testing.T) {
 	cfg.Appearance.DisplayFont = "SF Pro Display"
 	cfg.Appearance.BodyFont = "SF Pro Text"
 	cfg.Motion.Speed = 1.4
-	cfg.Hooks.OnThemeChange = "~/bin/theme-ctl set-palette {id}"
+	cfg.Hooks.OnThemeChange = "~/bin/my-theme-hook {id}"
 
 	if err := SaveTo(path, cfg); err != nil {
 		t.Fatalf("SaveTo failed: %v", err)
@@ -36,7 +37,7 @@ func TestSaveLoadRoundTripAndNormalize(t *testing.T) {
 	if got.Appearance.DisplayFont != "SF Pro Display" || got.Appearance.BodyFont != "SF Pro Text" {
 		t.Fatalf("font mismatch: %+v", got.Appearance)
 	}
-	if got.Hooks.OnThemeChange != "~/bin/theme-ctl set-palette {id}" {
+	if got.Hooks.OnThemeChange != "~/bin/my-theme-hook {id}" {
 		t.Fatalf("hook mismatch: %q", got.Hooks.OnThemeChange)
 	}
 
@@ -73,5 +74,70 @@ func TestSaveLoadRoundTripAndNormalize(t *testing.T) {
 	}
 	if legacy.Media.HoverVisualizer != "off" {
 		t.Fatalf("expected legacy hoverWaves:false to migrate to off, got %q", legacy.Media.HoverVisualizer)
+	}
+
+	// Verify legacy removed tokens (spacingUnit, radiusSmall, clipboardBackend) load cleanly and are omitted on save
+	deadTokensPath := filepath.Join(dir, "legacy_tokens.json")
+	if err := os.WriteFile(deadTokensPath, []byte(`{"appearance":{"fontSize":15,"spacingUnit":6,"radiusSmall":8,"radiusMedium":18},"launcher":{"clipboardBackend":"clipse"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loadedLegacy, err := LoadFrom(deadTokensPath)
+	if err != nil {
+		t.Fatalf("LoadFrom legacy_tokens failed: %v", err)
+	}
+	if loadedLegacy.Appearance.FontSize != 15 || loadedLegacy.Appearance.RadiusMedium != 18 {
+		t.Fatalf("unexpected legacy token load result: %+v", loadedLegacy.Appearance)
+	}
+	if loadedLegacy.Launcher.ClipboardMaxItems != 100 {
+		t.Fatalf("expected default ClipboardMaxItems=100, got %d", loadedLegacy.Launcher.ClipboardMaxItems)
+	}
+	resavedPath := filepath.Join(dir, "resaved.json")
+	if err := SaveTo(resavedPath, loadedLegacy); err != nil {
+		t.Fatalf("SaveTo resaved failed: %v", err)
+	}
+	rawResaved, err := os.ReadFile(resavedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dead := range []string{`"spacingUnit"`, `"radiusSmall"`, `"clipboardBackend"`} {
+		if strings.Contains(string(rawResaved), dead) {
+			t.Fatalf("expected %s omitted from saved config, got:\n%s", dead, string(rawResaved))
+		}
+	}
+}
+
+func TestStateRoundTripPreservesAppFrecency(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+
+	// Simulate QML writing appFrecency alongside wallpaper/accent state
+	seed := `{"dnd":false,"nightLight":true,"extractedAccent":"#82aaff","lastWallpapers":{"_current":"/tmp/wp.jpg"},"appFrecency":{"Firefox":9,"Kitty":4}}`
+	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := LoadStateFrom(path)
+	if err != nil {
+		t.Fatalf("LoadStateFrom failed: %v", err)
+	}
+	if st.AppFrecency["Firefox"] != 9 || st.AppFrecency["Kitty"] != 4 {
+		t.Fatalf("expected appFrecency preserved on load, got %+v", st.AppFrecency)
+	}
+
+	// Simulate theme/wallpaper change saving state.json from Go
+	st.LastWallpapers["_current"] = "/tmp/wp2.jpg"
+	if err := SaveStateTo(path, st); err != nil {
+		t.Fatalf("SaveStateTo failed: %v", err)
+	}
+
+	reloaded, err := LoadStateFrom(path)
+	if err != nil {
+		t.Fatalf("LoadStateFrom after save failed: %v", err)
+	}
+	if reloaded.AppFrecency["Firefox"] != 9 || reloaded.AppFrecency["Kitty"] != 4 {
+		t.Fatalf("expected appFrecency preserved after save, got %+v", reloaded.AppFrecency)
+	}
+	if reloaded.LastWallpapers["_current"] != "/tmp/wp2.jpg" {
+		t.Fatalf("expected updated wallpaper, got %q", reloaded.LastWallpapers["_current"])
 	}
 }

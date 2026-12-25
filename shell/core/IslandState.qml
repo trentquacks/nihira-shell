@@ -7,10 +7,10 @@ Singleton {
     id: root
 
     // Finite island modes:
-    // "idle" | "hover" | "osd" | "notification" | "controlCenter" | "mediaPlayer" | "launcher" | "themePicker" | "wallpaperPicker" | "powerMenu"
+    // "idle" | "hover" | "osd" | "notification" | "controlCenter" | "mediaPlayer" | "launcher" | "clipboard" | "themePicker" | "wallpaperPicker" | "powerMenu"
     property string mode: "idle"
-    property string launcherSubmode: "apps" // "apps" | "calc" | "clipboard"
     property bool pointerInside: false
+    property bool hoverFootprintInside: false
     property bool mediaScrubbing: false
     property string osdReturnMode: "" // "" | "hover" | "mediaPlayer"
     property bool _suppressHover: false
@@ -27,6 +27,7 @@ Singleton {
         mode === "controlCenter" ||
         mode === "mediaPlayer" ||
         mode === "launcher" ||
+        mode === "clipboard" ||
         mode === "themePicker" ||
         mode === "wallpaperPicker" ||
         mode === "powerMenu"
@@ -65,6 +66,7 @@ Singleton {
 
         if (inside) {
             collapseTimer.stop()
+            osdLeaveCheckTimer.stop()
             if (mode === "idle" && !_suppressHover) {
                 expandTimer.restart()
             }
@@ -74,12 +76,16 @@ Singleton {
             expandTimer.stop()
             if (mode === "hover") {
                 collapseTimer.restart()
+            } else if (mode === "osd" && osdReturnMode !== "") {
+                // Verify on the next tick whether pointer moved into the wider Hover/Media footprint or left completely
+                osdLeaveCheckTimer.restart()
             }
         }
     }
 
     function setHoverFootprintInside(inside) {
-        if (mode === "osd" && osdReturnMode !== "" && !inside) {
+        hoverFootprintInside = inside
+        if (mode === "osd" && osdReturnMode !== "" && !inside && !pointerInside) {
             osdReturnMode = ""
         }
     }
@@ -104,13 +110,7 @@ Singleton {
     }
 
     function openLauncher(submode) {
-        const target = submode || "apps"
-        if (mode === "launcher" && launcherSubmode === target) {
-            close()
-            return
-        }
-        launcherSubmode = target
-        openMode("launcher")
+        toggleMode(submode === "clipboard" ? "clipboard" : "launcher")
     }
 
     function showOsd(type, text, value, durationMs, subtitle, artUrl) {
@@ -202,14 +202,29 @@ Singleton {
     }
 
     Timer {
+        id: osdLeaveCheckTimer
+        interval: 40
+        repeat: false
+        onTriggered: {
+            if (root.mode === "osd" && root.osdReturnMode !== "" && !root.pointerInside && !root.hoverFootprintInside) {
+                root.osdReturnMode = ""
+            }
+        }
+    }
+
+    Timer {
         id: osdTimer
         interval: 1500
         repeat: false
         onTriggered: {
             if (root.mode === "osd") {
-                const target = root.osdReturnMode !== ""
-                    ? root.osdReturnMode
-                    : ((root.pointerInside && !root._suppressHover && !root._osdForceIdle) ? "hover" : "idle")
+                const stillOver = root.pointerInside || root.hoverFootprintInside
+                let target = "idle"
+                if (root.osdReturnMode !== "" && stillOver) {
+                    target = root.osdReturnMode
+                } else if (root.pointerInside && !root._suppressHover && !root._osdForceIdle) {
+                    target = "hover"
+                }
                 root.osdReturnMode = ""
                 root._osdForceIdle = false
                 root.mode = target
