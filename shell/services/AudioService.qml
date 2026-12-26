@@ -16,17 +16,29 @@ Singleton {
 
     readonly property var allNodes: Pipewire.nodes ? Pipewire.nodes.values : []
 
-    // Output devices (hardware & virtual audio sinks, excluding app streams)
+    function _sortNodes(list) {
+        list.sort((a, b) => {
+            const la = String(a.nickname || a.description || a.name || "").toLowerCase()
+            const lb = String(b.nickname || b.description || b.name || "").toLowerCase()
+            if (la !== lb) return la.localeCompare(lb)
+            return (a.id || 0) - (b.id || 0)
+        })
+        return list
+    }
+
+    // Output devices (hardware & virtual audio sinks, excluding app streams).
+    // Uses PwNode constant properties (isSink, isStream, audio) without gating on n.ready so
+    // non-default devices enter sinkTracker immediately and bind reactively on boot & hot-plug.
     readonly property var sinks: {
         const out = []
         for (let i = 0; i < allNodes.length; i++) {
             const n = allNodes[i]
-            if (!n || !n.ready) continue
-            if (n.isSink && !n.isStream && n.audio) {
+            if (!n || !n.audio) continue
+            if (n.isSink && !n.isStream) {
                 out.push(n)
             }
         }
-        return out
+        return _sortNodes(out)
     }
 
     // Input devices (microphones & virtual audio sources, excluding sink monitors & streams)
@@ -34,39 +46,47 @@ Singleton {
         const out = []
         for (let i = 0; i < allNodes.length; i++) {
             const n = allNodes[i]
-            if (!n || !n.ready) continue
-            if (!n.isSink && !n.isStream && n.audio && (n.type & PwNodeType.AudioSource) !== 0) {
+            if (!n || !n.audio) continue
+            if (!n.isSink && !n.isStream && (n.type & PwNodeType.AudioSource) === PwNodeType.AudioSource) {
                 const nm = String(n.name || "")
                 if (nm.endsWith(".monitor")) continue
                 out.push(n)
             }
         }
-        return out
+        return _sortNodes(out)
     }
 
-    // Active playback streams (per-app audio outputs)
+    // Active playback streams (per-app audio outputs; AudioOutStream = Audio|Stream|Sink so isSink is true)
     readonly property var streams: {
         const out = []
         for (let i = 0; i < allNodes.length; i++) {
             const n = allNodes[i]
-            if (!n || !n.ready) continue
-            if (n.isStream && !n.isSink && n.audio && (n.type & PwNodeType.AudioOutStream) !== 0) {
+            if (!n || !n.audio) continue
+            if (n.isStream && n.isSink && (n.type & PwNodeType.AudioOutStream) === PwNodeType.AudioOutStream) {
                 out.push(n)
             }
         }
-        return out
+        return _sortNodes(out)
     }
 
-    // Keep PipeWire audio metadata reactive for default sink/source + all sinks/sources + app streams
+    // Keep PipeWire audio metadata & volume/mute reactive for all sinks, sources, and playback streams
     PwObjectTracker {
         id: sinkTracker
         objects: {
+            const seen = {}
             const list = []
-            if (root.defaultSink) list.push(root.defaultSink)
-            if (root.defaultSource) list.push(root.defaultSource)
-            for (let i = 0; i < root.sinks.length; i++) list.push(root.sinks[i])
-            for (let i = 0; i < root.sources.length; i++) list.push(root.sources[i])
-            for (let i = 0; i < root.streams.length; i++) list.push(root.streams[i])
+            function pushUnique(n) {
+                if (!n) return
+                const key = n.id !== undefined ? String(n.id) : ""
+                if (key && seen[key]) return
+                if (key) seen[key] = true
+                list.push(n)
+            }
+            pushUnique(root.defaultSink)
+            pushUnique(root.defaultSource)
+            for (let i = 0; i < root.sinks.length; i++) pushUnique(root.sinks[i])
+            for (let i = 0; i < root.sources.length; i++) pushUnique(root.sources[i])
+            for (let i = 0; i < root.streams.length; i++) pushUnique(root.streams[i])
             return list
         }
     }
@@ -250,6 +270,25 @@ Singleton {
         return node.nickname || node.description || node.name || "Audio"
     }
 
+    function sinkIconFor(node) {
+        if (!node) return "volume-high"
+        const props = node.properties || ({})
+        const hay = (
+            String(node.name || "") + " " +
+            String(node.description || "") + " " +
+            String(node.nickname || "") + " " +
+            String(props["device.icon_name"] || "") + " " +
+            String(props["device.form-factor"] || "")
+        ).toLowerCase()
+        if (hay.indexOf("hdmi") >= 0 || hay.indexOf("displayport") >= 0 || hay.indexOf("video-display") >= 0 || hay.indexOf("monitor") >= 0) {
+            return "computer"
+        }
+        if (hay.indexOf("headphone") >= 0 || hay.indexOf("headset") >= 0 || hay.indexOf("bluez") >= 0 || hay.indexOf("bluetooth") >= 0 || hay.indexOf("usb") >= 0) {
+            return "headphones"
+        }
+        return "volume-high"
+    }
+
     function setVolume(v) {
         if (!defaultSink || !defaultSink.audio) return
         const clamped = Math.max(0.0, Math.min(1.0, v))
@@ -269,12 +308,12 @@ Singleton {
     }
 
     function setNodeVolume(node, v) {
-        if (!node || !node.audio) return
+        if (!node || !node.ready || !node.audio) return
         node.audio.volume = Math.max(0.0, Math.min(1.0, v))
     }
 
     function toggleNodeMute(node) {
-        if (!node || !node.audio) return
+        if (!node || !node.ready || !node.audio) return
         node.audio.muted = !node.audio.muted
     }
 

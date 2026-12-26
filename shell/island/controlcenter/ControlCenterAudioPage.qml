@@ -155,7 +155,7 @@ Item {
 
                             NihiraIcon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                name: "headphones"
+                                name: AudioService.sinkIconFor(modelData)
                                 size: 14
                                 color: isDefault ? Theme.accentText : Theme.fgMuted
                             }
@@ -262,8 +262,10 @@ Item {
 
                     delegate: Rectangle {
                         required property var modelData
-                        readonly property real appVol: modelData.audio ? Math.max(0, Math.min(1, modelData.audio.volume || 0)) : 0
-                        readonly property bool appMuted: modelData.audio ? !!modelData.audio.muted : false
+                        readonly property real appVol: (modelData.ready && modelData.audio && !isNaN(modelData.audio.volume))
+                            ? Math.max(0, Math.min(1, modelData.audio.volume))
+                            : 0
+                        readonly property bool appMuted: (modelData.ready && modelData.audio) ? !!modelData.audio.muted : false
 
                         width: audioContentCol.width
                         height: 50
