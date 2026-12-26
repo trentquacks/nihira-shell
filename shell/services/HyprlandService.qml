@@ -21,11 +21,90 @@ Singleton {
             previousWorkspaceId = _trackedActiveId
             _trackedActiveId = activeWorkspaceId
         }
+        fsProbeTimer.restart()
     }
 
     Component.onCompleted: {
         _trackedActiveId = activeWorkspaceId
         previousWorkspaceId = activeWorkspaceId
+        fsProbeTimer.restart()
+    }
+
+    // Per-monitor fullscreen tracking (true fullscreen === 2, or floating borderless covering full monitor;
+    // excludes Super+G maximized === 1 which keeps exclusiveZone bar space reserved).
+    property var fullscreenMonitors: ({})
+    property string _fsBuf: ""
+
+    function isMonitorFullscreen(monName) {
+        return !!(monName && fullscreenMonitors[monName])
+    }
+
+    function _runFsProbeNow() {
+        fsProbeTimer.stop()
+        root._fsBuf = ""
+        fsProbe.running = false
+        fsProbe.running = true
+    }
+
+    Timer {
+        id: fsProbeTimer
+        interval: 25
+        repeat: false
+        onTriggered: root._runFsProbeNow()
+    }
+
+    Process {
+        id: fsProbe
+        command: ["hyprctl", "clients", "-j"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                root._fsBuf += line
+            }
+        }
+        onExited: code => {
+            const raw = root._fsBuf.trim()
+            root._fsBuf = ""
+            if (code !== 0 || raw === "") return
+            try {
+                const clients = JSON.parse(raw)
+                if (!Array.isArray(clients)) return
+                const mons = Hyprland.monitors ? Hyprland.monitors.values : []
+                const activeWsToMon = {}
+                for (let i = 0; i < mons.length; i++) {
+                    const m = mons[i]
+                    if (m && m.name && m.activeWorkspace) {
+                        activeWsToMon[m.activeWorkspace.id] = m
+                    }
+                }
+                const nextMap = {}
+                for (let i = 0; i < clients.length; i++) {
+                    const c = clients[i]
+                    if (!c || !c.workspace || c.hidden || c.mapped === false) continue
+                    const m = activeWsToMon[c.workspace.id]
+                    if (!m) continue
+                    const isTrueFs = (c.fullscreen === 2)
+                    let isBorderlessFs = false
+                    if (!isTrueFs && c.floating && Array.isArray(c.at) && Array.isArray(c.size) && m.width > 0 && m.height > 0) {
+                        isBorderlessFs =
+                            c.at[0] <= (m.x || 0) + 2 &&
+                            c.at[1] <= (m.y || 0) + 2 &&
+                            c.size[0] >= m.width - 4 &&
+                            c.size[1] >= m.height - 4
+                    }
+                    if (isTrueFs || isBorderlessFs) {
+                        nextMap[m.name] = true
+                    }
+                }
+                const prevKeys = Object.keys(root.fullscreenMonitors).sort().join(",")
+                const nextKeys = Object.keys(nextMap).sort().join(",")
+                if (prevKeys !== nextKeys) {
+                    root.fullscreenMonitors = nextMap
+                }
+            } catch (e) {
+                // Ignore transient JSON errors during Hyprland reload
+            }
+        }
     }
 
     // Automatically read Hyprland's general:gaps_out (top edge) so Reserve Space
@@ -65,10 +144,29 @@ Singleton {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (event && event.name === "configreloaded") {
+            if (!event || !event.name) return
+            const ev = event.name
+            if (ev === "configreloaded") {
                 root._gapsBuf = ""
                 gapsProbe.running = false
                 gapsProbe.running = true
+                fsProbeTimer.restart()
+            } else if (ev === "fullscreen") {
+                root._runFsProbeNow()
+            } else if (
+                ev === "workspace" ||
+                ev === "workspacev2" ||
+                ev === "focusedmon" ||
+                ev === "focusedmonv2" ||
+                ev === "closewindow" ||
+                ev === "openwindow" ||
+                ev === "movewindow" ||
+                ev === "movewindowv2" ||
+                ev === "activespecial" ||
+                ev === "activespecialv2" ||
+                ev === "changefloatingmode"
+            ) {
+                fsProbeTimer.restart()
             }
         }
     }

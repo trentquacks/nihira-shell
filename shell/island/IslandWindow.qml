@@ -35,19 +35,104 @@ PanelWindow {
         ? Math.max(0, islandContainer.idleHeight + Math.max(0, Config.island.topMargin) + Config.island.reserveGap - HyprlandService.gapsOutTop)
         : 0
 
+    // Fullscreen lifecycle choreography:
+    // - Always stays on Overlay so Hyprland's fadeLayersIn/fadeLayersOut never washes out our animations.
+    // - On normal desktop: scale 1.0, visible & hoverable.
+    // - Entering fullscreen: shrinks cleanly in place to 0x0 on the spot (click-through 0x0 mask).
+    // - Using shell on fullscreen (panel / OSD / notification): inflates cleanly in place from 0 -> 1;
+    //   on close/finish, morphs back into the Idle Clock Pill first, holds a crisp beat, then shrinks to nothing!
+    readonly property bool monitorFullscreen: targetScreen ? HyprlandService.isMonitorFullscreen(targetScreen.name) : false
+    readonly property bool modeNeedsOverlay: IslandState.isInteractive || IslandState.mode === "osd" || IslandState.mode === "notification"
+    property bool fullscreenDeflated: monitorFullscreen && !modeNeedsOverlay
+    property bool _hadActiveShellMode: false
+
+    function _syncFullscreenState() {
+        if (modeNeedsOverlay || IslandState.mode === "hover") {
+            _hadActiveShellMode = true
+        }
+
+        if (!monitorFullscreen) {
+            fsMorphPauseTimer.stop()
+            fullscreenDeflated = false
+            if (IslandState.mode === "idle") {
+                _hadActiveShellMode = false
+            }
+            return
+        }
+
+        if (modeNeedsOverlay) {
+            fsMorphPauseTimer.stop()
+            fullscreenDeflated = false
+            return
+        }
+
+        // Fullscreen active and returning to (or already in) idle
+        const wasHover = (IslandState.mode === "hover")
+        if (wasHover) {
+            IslandState.close()
+        }
+
+        if (!fullscreenDeflated) {
+            const needMorphToClock = _hadActiveShellMode || wasHover
+            _hadActiveShellMode = false
+            if (needMorphToClock && Motion.enabled) {
+                // Phase 1: morph cleanly back into the Idle Clock Pill before shrinking to nothing
+                fsMorphPauseTimer.interval = Motion.ms(310)
+                fsMorphPauseTimer.restart()
+            } else {
+                // Already idle when entering fullscreen -> shrink smoothly in place right away
+                fsMorphPauseTimer.stop()
+                fullscreenDeflated = true
+            }
+        }
+    }
+
+    onMonitorFullscreenChanged: _syncFullscreenState()
+    onModeNeedsOverlayChanged: _syncFullscreenState()
+
+    Connections {
+        target: IslandState
+        function onModeChanged() {
+            if (IslandState.mode === "hover") {
+                window._hadActiveShellMode = true
+                if (window.monitorFullscreen) {
+                    IslandState.close()
+                }
+            } else if (!window.monitorFullscreen && IslandState.mode === "idle") {
+                window._hadActiveShellMode = false
+            }
+        }
+    }
+
+    Timer {
+        id: fsMorphPauseTimer
+        interval: 310
+        repeat: false
+        onTriggered: {
+            if (window.monitorFullscreen && !window.modeNeedsOverlay) {
+                window.fullscreenDeflated = true
+            }
+        }
+    }
+
     WlrLayershell.namespace: "nihira-shell-island"
-    // Stay on Top while idle/hover so true fullscreen apps (YouTube, games) cover the pill automatically,
-    // elevating to Overlay only for explicit interactive panels, OSDs, or notifications.
-    WlrLayershell.layer: (IslandState.isInteractive || IslandState.mode === "osd" || IslandState.mode === "notification")
-        ? WlrLayer.Overlay
-        : WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: IslandState.isInteractive
         ? WlrKeyboardFocus.Exclusive
         : WlrKeyboardFocus.None
 
+    // Empty 0x0 region used while fullscreen (non-interactive) so all pointer/scroll events pass straight through
+    Item {
+        id: emptyHitbox
+        width: 0
+        height: 0
+    }
+
     // Click-through everywhere except the floating island (or backdrop when an interactive panel is open)
     mask: Region {
-        item: IslandState.isInteractive ? backdropCatcher : pillHitbox
+        item: IslandState.isInteractive
+            ? backdropCatcher
+            : (window.monitorFullscreen ? emptyHitbox : pillHitbox)
     }
 
     // Background pre-cache of active wallpaper in Qt's scenegraph so LockScreen renders Frame 1 with 0ms stall
@@ -132,39 +217,49 @@ PanelWindow {
         height: activeH + Config.island.topMargin + 8
     }
 
-    // Smooth GPU-accelerated Gaussian drop shadow tracking every morph frame
-    RectangularShadow {
-        id: islandShadow
-        anchors.fill: islandContainer
-        radius: islandContainer.radius
-        blur: 20
-        spread: -2
-        offset: Qt.vector2d(0, 6)
-        color: Theme.shadowColor
-        opacity: Theme.isGlass ? 0.35 : 0.92
+    // Native capsule contraction/expansion wrapper: stays 100% opaque while the capsule morphs
+    // width/height/radius, tapering cleanly to 0 only over the final 10px so border & shadow vanish cleanly.
+    Item {
+        id: islandStage
+        anchors.fill: parent
+        readonly property real edgeFade: Math.min(1.0, Math.min(islandContainer.width, islandContainer.height) / 10.0)
+        opacity: edgeFade
+        visible: islandContainer.width > 0.5 && islandContainer.height > 0.5
 
-        Behavior on opacity {
-            NumberAnimation { duration: Motion.fast; easing.type: Motion.curveOut }
+        // Smooth GPU-accelerated Gaussian drop shadow tracking every morph frame
+        RectangularShadow {
+            id: islandShadow
+            anchors.fill: islandContainer
+            radius: islandContainer.radius
+            blur: 20
+            spread: -2
+            offset: Qt.vector2d(0, 6)
+            color: Theme.shadowColor
+            opacity: Theme.isGlass ? 0.35 : 0.92
+
+            Behavior on opacity {
+                NumberAnimation { duration: Motion.fast; easing.type: Motion.curveOut }
+            }
         }
-    }
 
-    // Deterministic metrics for idle clock width so collapse animation never jitters
-    TextMetrics {
-        id: idleClockMetrics
-        text: window.formattedTime
-        font.family: Theme.displayFont
-        font.pixelSize: Theme.fontSizeMd
-        font.weight: Font.DemiBold
-    }
+        // Deterministic metrics for idle clock width so collapse animation never jitters
+        TextMetrics {
+            id: idleClockMetrics
+            text: window.formattedTime
+            font.family: Theme.displayFont
+            font.pixelSize: Theme.fontSizeMd
+            font.weight: Font.DemiBold
+        }
 
-    // Main morphing Dynamic Island capsule
-    Rectangle {
-        id: islandContainer
+        // Main morphing Dynamic Island capsule
+        Rectangle {
+            id: islandContainer
 
         readonly property int idleHeight: Math.max(34, Theme.fontSizeMd + 20)
         readonly property int idleWidth: Math.max(84, Math.ceil(idleClockMetrics.width) + idleDots.extraWidth + 36)
 
         readonly property int targetWidth: {
+            if (window.fullscreenDeflated) return 0
             switch (IslandState.mode) {
             case "hover": return hoverBarView.layoutWidth
             case "osd": return osdView.desiredWidth
@@ -181,6 +276,7 @@ PanelWindow {
         }
 
         readonly property int targetHeight: {
+            if (window.fullscreenDeflated) return 0
             switch (IslandState.mode) {
             case "hover": return hoverBarView.layoutHeight
             case "osd": return osdView.desiredHeight
@@ -197,6 +293,7 @@ PanelWindow {
         }
 
         readonly property int targetRadius: {
+            if (window.fullscreenDeflated) return Math.min(Theme.radiusPill, Math.floor(idleHeight / 2))
             switch (IslandState.mode) {
             case "idle": return Math.min(Theme.radiusPill, Math.floor(targetHeight / 2))
             case "osd": return Math.min(Theme.radiusPill + 2, Math.floor(targetHeight / 2))
@@ -207,7 +304,8 @@ PanelWindow {
         }
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.max(0, Config.island.topMargin) + notificationToastView.capsuleOffsetY
+        // Keep capsule centered on the idle pill's vertical midpoint whenever contracting below idleHeight
+        y: Math.max(0, Config.island.topMargin) + Math.max(0, idleHeight - height) * 0.5 + notificationToastView.capsuleOffsetY
 
         width: targetWidth
         height: targetHeight
@@ -244,10 +342,10 @@ PanelWindow {
             onWheel: event => window.handlePillWheel(event)
         }
 
-        // Idle activity dots locked in opacity & position with SharedClock (zero overlap on expand or OSD switch)
+        // Idle activity dots locked in opacity & position with SharedClock (never flash on Control Center subpages)
         IdlePillView {
             id: idleDots
-            readonly property bool keepBesideClock: !sharedClock.shown || IslandState.mode === "idle"
+            readonly property bool keepBesideClock: IslandState.mode === "idle" || (IslandState.mode !== "controlCenter" && IslandState.mode !== "hover" && !sharedClock.shown && sharedClock.ccBlend < 0.05)
             property real idleOnlyFade: keepBesideClock ? 1.0 : 0.0
 
             Behavior on idleOnlyFade {
@@ -301,8 +399,9 @@ PanelWindow {
             containerWidth: islandContainer.width
             containerHeight: islandContainer.height
             idleHeight: islandContainer.idleHeight
-            idleDotOffset: (!sharedClock.shown || IslandState.mode === "idle") ? idleDots.extraWidth : 0
+            idleDotOffset: idleDots.keepBesideClock ? idleDots.extraWidth : 0
             hiddenBySubpage: IslandState.mode === "controlCenter" && controlCenterView.activePage !== "main"
+            hiddenByFullscreen: window.fullscreenDeflated
             onClicked: {
                 if (IslandState.mode === "hover") {
                     IslandState.openMode("controlCenter")
@@ -360,5 +459,6 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
         }
+    }
     }
 }
