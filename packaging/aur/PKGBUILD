@@ -1,0 +1,59 @@
+# Maintainer: trentquacks <https://github.com/trentquacks/nihira-shell>
+pkgname=nihira-shell-git
+pkgver=r3.667ab7a
+pkgrel=1
+pkgdesc="Dynamic Island shell for Hyprland built with Quickshell and Go"
+arch=('x86_64' 'aarch64')
+url="https://github.com/trentquacks/nihira-shell"
+license=('MIT')
+depends=('quickshell' 'hyprland')
+makedepends=('go' 'git')
+optdepends=(
+  'awww: animated wallpaper backend (preferred)'
+  'hyprpaper: static wallpaper backend'
+  'pipewire-pulse: 60Hz FFT audio visualizer capture'
+  'wl-clipboard: built-in clipboard history'
+  'hyprsunset: Night Light color temperature toggle'
+  'brightnessctl: laptop display brightness slider and OSD'
+  'ddcutil: external monitor brightness control'
+  'networkmanager: Control Center Wi-Fi picker'
+  'bluez: Control Center Bluetooth picker'
+  'hyprlock: optional external lock screen backend'
+  'hyprshutdown: optional logout prompt'
+  'inter-font: fallback UI font'
+  'ttf-jetbrains-mono-nerd: monospace font'
+)
+provides=('nihira-shell')
+conflicts=('nihira-shell')
+install=nihira-shell.install
+source=("$pkgname::git+https://github.com/trentquacks/nihira-shell.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/$pkgname"
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd "$srcdir/$pkgname/tui"
+  export CGO_CPPFLAGS="${CPPFLAGS}"
+  export CGO_CFLAGS="${CFLAGS}"
+  export CGO_CXXFLAGS="${CXXFLAGS}"
+  export CGO_LDFLAGS="${LDFLAGS}"
+  export GOFLAGS="-buildmode=pie -trimpath -ldflags=-linkmode=external -mod=readonly -modcacherw"
+  go build -o ../bin/nihira-shell ./cmd/nihira-shell
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 bin/nihira-shell "$pkgdir/usr/bin/nihira-shell"
+
+  install -dm755 "$pkgdir/etc/xdg/quickshell/nihira-shell"
+  cp -r shell/. "$pkgdir/etc/xdg/quickshell/nihira-shell/"
+  chmod -R u=rwX,go=rX "$pkgdir/etc/xdg/quickshell/nihira-shell"
+
+  install -dm755 "$pkgdir/usr/share/nihira-shell/themes"
+  install -Dm644 themes/*.json "$pkgdir/usr/share/nihira-shell/themes/"
+
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

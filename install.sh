@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_URL="${NIHIRA_REPO_URL:-https://github.com/trentquacks/nihira-shell.git}"
 DEV_MODE="false"
 UNINSTALL_MODE="false"
 PURGE_CONFIG="false"
@@ -19,8 +19,8 @@ for arg in "$@"; do
 done
 
 BIN_DIR="${HOME}/.local/bin"
-QS_DIR="${HOME}/.config/quickshell/nihira-shell"
-CFG_DIR="${HOME}/.config/nihira-shell"
+QS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/nihira-shell"
+CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nihira-shell"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/nihira-shell"
 THEMES_DIR="${CFG_DIR}/themes"
 WALLPAPERS_DIR="${CFG_DIR}/wallpapers"
@@ -42,9 +42,42 @@ if [[ "$UNINSTALL_MODE" == "true" ]]; then
   exit 0
 fi
 
+ROOT_DIR=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+
+TMP_CLONE=""
+cleanup() {
+  if [[ -n "$TMP_CLONE" && -d "$TMP_CLONE" ]]; then
+    rm -rf "$TMP_CLONE"
+  fi
+}
+trap cleanup EXIT
+
+# Support single-line remote install: curl -fsSL <raw-url>/install.sh | bash
+if [[ -z "$ROOT_DIR" || ! -f "$ROOT_DIR/tui/go.mod" || ! -d "$ROOT_DIR/shell" ]]; then
+  if [[ "$DEV_MODE" == "true" ]]; then
+    echo "error: --dev requires running from a local git clone of nihira-shell" >&2
+    exit 1
+  fi
+  if ! command -v git >/dev/null 2>&1; then
+    echo "error: git is required for remote install" >&2
+    exit 1
+  fi
+  TMP_CLONE="$(mktemp -d)"
+  echo "Cloning nihira-shell..."
+  git clone --depth 1 "$REPO_URL" "$TMP_CLONE/nihira-shell"
+  ROOT_DIR="$TMP_CLONE/nihira-shell"
+fi
+
 mkdir -p "$BIN_DIR" "$(dirname "$QS_DIR")" "$THEMES_DIR" "$WALLPAPERS_DIR"
 
 if [[ ! -x "$ROOT_DIR/bin/nihira-shell" ]]; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "error: go (1.26+) is required to build nihira-shell" >&2
+    exit 1
+  fi
   echo "Building nihira-shell CLI/TUI..."
   (cd "$ROOT_DIR/tui" && go build -o "$ROOT_DIR/bin/nihira-shell" ./cmd/nihira-shell)
 fi
@@ -78,6 +111,10 @@ echo "Installed nihira-shell!"
 echo "  Binary:     $BIN_DIR/nihira-shell"
 echo "  Quickshell: $QS_DIR"
 echo "  Config:     $CFG_DIR/config.json"
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+  echo ""
+  echo "Note: add $BIN_DIR to your PATH (e.g. export PATH=\"\$HOME/.local/bin:\$PATH\")"
+fi
 echo ""
 echo "Next steps:"
 echo "  nihira-shell doctor     # verify dependencies & print Hyprland keybinds"

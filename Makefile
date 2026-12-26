@@ -3,7 +3,7 @@ BIN_DIR := bin
 BINARY := $(BIN_DIR)/nihira-shell
 QMLLINT := $(shell command -v /usr/lib/qt6/bin/qmllint || command -v qmllint || true)
 
-.PHONY: all build test lint check install-local uninstall dev clean
+.PHONY: all build test lint check install-local uninstall dev aur-srcinfo clean
 
 all: build
 
@@ -34,6 +34,9 @@ uninstall:
 
 dev: build
 	./$(BINARY) run
+
+aur-srcinfo:
+	cd packaging/aur && makepkg --printsrcinfo > .SRCINFO
 
 clean:
 	rm -rf $(BIN_DIR)

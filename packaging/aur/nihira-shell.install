@@ -1,0 +1,14 @@
+post_install() {
+  cat <<'EOF'
+==> nihira-shell installed. Next steps:
+    nihira-shell doctor --conf   # or --lua for Hyprland keybinds & blur rules
+    nihira-shell run             # start the Dynamic Island shell
+    nihira-shell                 # open the TUI configurator
+EOF
+}
+
+post_upgrade() {
+  cat <<'EOF'
+==> nihira-shell upgraded. Run 'nihira-shell reload' to restart the running shell.
+EOF
+}

@@ -4,11 +4,56 @@ Dynamic Island shell for Hyprland. Built with Quickshell and Go.
 
 ## Preview
 
-![nihira-shell island preview](docs/previews/island-overview.gif)
+<p align="center">
+  <img src="docs/previews/island-overview.gif" alt="Hover to pill" width="720"><br>
+  <sub>Hover to pill (Solid and Glass)</sub>
+</p>
 
-More previews and full feature list (media visualizers, app launcher, clipboard, control center, theme picker, wallpaper picker, power menu, lock screen, TUI): [docs/FEATURES.md](docs/FEATURES.md)
+<p align="center">
+  <img src="docs/previews/lockscreen.gif" alt="Built-in frosted-glass Lock Screen" width="760"><br>
+  <sub>Built-in Lock Screen</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/previews/media-orbs.gif" alt="Beat Orbs visualizer" width="100%"><br>
+      <sub>Beat Orbs</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/previews/media-waves.gif" alt="Fluid Waves visualizer" width="100%"><br>
+      <sub>Fluid Waves</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/previews/theme-picker.gif" alt="Theme Picker with live hooks" width="100%"><br>
+      <sub>Theme Picker (live hooks)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/previews/wallpaper-picker.gif" alt="Wallpaper Picker" width="100%"><br>
+      <sub>Wallpaper Picker</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/previews/clipboard.gif" alt="Built-in Clipboard" width="660"><br>
+  <sub>Built-in Clipboard</sub>
+</p>
+
+More features (app launcher, control center, OSD, power menu, TUI): [docs/FEATURES.md](docs/FEATURES.md)
 
 ## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/trentquacks/nihira-shell/main/install.sh | bash
+```
+
+Works on any distro with Hyprland, Quickshell, Go, and Git. Make sure `~/.local/bin` is in your `PATH`.
+
+<details>
+<summary>Dependencies, manual install, and Arch PKGBUILD (click to expand)</summary>
 
 ### Dependencies
 
@@ -16,6 +61,7 @@ Required:
 - `quickshell` (0.3+, provides `qs`)
 - `hyprland`
 - `go` (1.26+, to build the CLI/TUI)
+- `git`
 
 Optional (auto-detected by `nihira-shell doctor`):
 - Wallpaper backend: `awww` (preferred), `swww`, or `hyprpaper`
@@ -31,13 +77,13 @@ Arch quick install:
 
 ```bash
 # required
-sudo pacman -S quickshell hyprland go
+sudo pacman -S quickshell hyprland go git
 
 # optional (pick what you use)
 sudo pacman -S pipewire pipewire-pulse wl-clipboard hyprsunset brightnessctl networkmanager bluez
 ```
 
-### Build and install
+### Manual install
 
 ```bash
 git clone https://github.com/trentquacks/nihira-shell.git
@@ -45,7 +91,7 @@ cd nihira-shell
 ./install.sh
 ```
 
-Other install flags:
+Other flags:
 
 ```bash
 ./install.sh --dev                  # symlink binary & QML directly from repo
@@ -53,7 +99,21 @@ Other install flags:
 ./install.sh --uninstall --purge    # remove everything including config & state
 ```
 
-Make sure `~/.local/bin` is in your `PATH`.
+Or uninstall without a local clone:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/trentquacks/nihira-shell/main/install.sh | bash -s -- --uninstall
+```
+
+### Arch package (local PKGBUILD)
+
+```bash
+git clone https://github.com/trentquacks/nihira-shell.git
+cd nihira-shell/packaging/aur
+makepkg -si
+```
+
+</details>
 
 ## How to Run
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -416,6 +417,7 @@ func EnsureInit() error {
 	if err := os.MkdirAll(ThemesDir(), 0o755); err != nil {
 		return err
 	}
+	seedBundledThemes(ThemesDir())
 	if err := os.MkdirAll(WallpapersDir(), 0o755); err != nil {
 		return err
 	}
@@ -430,6 +432,44 @@ func EnsureInit() error {
 		}
 	}
 	return nil
+}
+
+func systemThemeDirs() []string {
+	dataDirs := strings.TrimSpace(os.Getenv("XDG_DATA_DIRS"))
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
+	}
+	var out []string
+	for _, d := range filepath.SplitList(dataDirs) {
+		if strings.TrimSpace(d) == "" {
+			continue
+		}
+		out = append(out, filepath.Join(d, AppName, "themes"))
+	}
+	return out
+}
+
+func seedBundledThemes(dstDir string) {
+	for _, srcDir := range systemThemeDirs() {
+		entries, err := os.ReadDir(srcDir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			dstPath := filepath.Join(dstDir, entry.Name())
+			if _, err := os.Stat(dstPath); err == nil {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(srcDir, entry.Name()))
+			if err != nil {
+				continue
+			}
+			_ = os.WriteFile(dstPath, data, 0o644)
+		}
+	}
 }
 
 func writeJSONAtomic(path string, value any) error {

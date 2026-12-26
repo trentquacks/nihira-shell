@@ -141,3 +141,50 @@ func TestStateRoundTripPreservesAppFrecency(t *testing.T) {
 		t.Fatalf("expected updated wallpaper, got %q", reloaded.LastWallpapers["_current"])
 	}
 }
+
+func TestEnsureInitSeedsBundledThemesWithoutClobbering(t *testing.T) {
+	cfgHome := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	t.Setenv("XDG_DATA_DIRS", dataDir)
+
+	sysThemes := filepath.Join(dataDir, AppName, "themes")
+	if err := os.MkdirAll(sysThemes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sysThemes, "nord.json"), []byte(`{"id":"nord","name":"Nord"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sysThemes, "custom.json"), []byte(`{"id":"custom","name":"System"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	userThemes := filepath.Join(cfgHome, AppName, "themes")
+	if err := os.MkdirAll(userThemes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	userCustom := `{"id":"custom","name":"User Edited"}`
+	if err := os.WriteFile(filepath.Join(userThemes, "custom.json"), []byte(userCustom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EnsureInit(); err != nil {
+		t.Fatalf("EnsureInit failed: %v", err)
+	}
+
+	gotNord, err := os.ReadFile(filepath.Join(userThemes, "nord.json"))
+	if err != nil {
+		t.Fatalf("expected bundled nord.json seeded: %v", err)
+	}
+	if !strings.Contains(string(gotNord), `"Nord"`) {
+		t.Fatalf("unexpected nord.json content: %s", string(gotNord))
+	}
+
+	gotCustom, err := os.ReadFile(filepath.Join(userThemes, "custom.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotCustom) != userCustom {
+		t.Fatalf("expected user-modified custom.json preserved, got %q", string(gotCustom))
+	}
+}
