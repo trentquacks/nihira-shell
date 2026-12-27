@@ -85,9 +85,15 @@ Item {
         }
     }
 
+    onVisibleChanged: {
+        if (visible && active) {
+            forceActiveFocus()
+        }
+    }
+
     Timer {
         id: focusTimer
-        interval: 20
+        interval: 40
         repeat: false
         onTriggered: {
             if (root.active) root.forceActiveFocus()

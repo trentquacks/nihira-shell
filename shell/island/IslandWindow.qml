@@ -57,8 +57,14 @@ PanelWindow {
         IslandState.mode === "osd" ||
         IslandState.mode === "notification" ||
         (autoHideActive && IslandState.mode === "hover")
+    property bool _useDeflateCurve: shouldAutoDeflate && !modeNeedsVisible
     property bool islandDeflated: shouldAutoDeflate && !modeNeedsVisible
     property bool _hadActiveShellMode: false
+
+    function _setDeflated(next) {
+        _useDeflateCurve = next
+        islandDeflated = next
+    }
 
     readonly property bool windowPointerInside: window.visible && (
         islandHover.hovered ||
@@ -99,7 +105,7 @@ PanelWindow {
 
         if (!shouldDeflate) {
             deflatePauseTimer.stop()
-            islandDeflated = false
+            _setDeflated(false)
             if (m === "idle") {
                 _hadActiveShellMode = false
             }
@@ -108,7 +114,7 @@ PanelWindow {
 
         if (needsVisible) {
             deflatePauseTimer.stop()
-            islandDeflated = false
+            _setDeflated(false)
             return
         }
 
@@ -139,7 +145,7 @@ PanelWindow {
                 // Already idle when entering fullscreen or toggling auto-hide -> shrink smoothly in place right away
                 deflatePauseTimer.stop()
                 _hadActiveShellMode = false
-                islandDeflated = true
+                _setDeflated(true)
             }
         }
     }
@@ -186,7 +192,7 @@ PanelWindow {
                 (ahActive && m === "hover")
             if ((fs || ah) && !needsVisible && !(ahActive && IslandState.expandPending)) {
                 window._hadActiveShellMode = false
-                window.islandDeflated = true
+                window._setDeflated(true)
             }
         }
     }
@@ -341,12 +347,14 @@ PanelWindow {
 
     // Native capsule contraction/expansion wrapper: stays 100% opaque while the capsule morphs
     // width/height/radius, tapering cleanly to 0 only over the final 10px so border & shadow vanish cleanly.
+    // Stays visible (at opacity 0.0 until width > 0) as soon as deflation ends or an interactive panel opens
+    // so Frame-0 forceActiveFocus() on PowerMenu / Launcher / Clipboard / ControlCenter is never dropped by Qt.
     Item {
         id: islandStage
         anchors.fill: parent
         readonly property real edgeFade: Math.min(1.0, Math.min(islandContainer.width, islandContainer.height) / 10.0)
         opacity: edgeFade
-        visible: islandContainer.width > 0.5 && islandContainer.height > 0.5
+        visible: !window.islandDeflated || IslandState.isInteractive || (islandContainer.width > 0.5 && islandContainer.height > 0.5)
 
         // Smooth GPU-accelerated Gaussian drop shadow tracking every morph frame
         RectangularShadow {
@@ -438,10 +446,16 @@ PanelWindow {
         clip: true
 
         Behavior on width {
-            NumberAnimation { duration: Motion.morph; easing.type: Motion.curveExpo }
+            NumberAnimation {
+                duration: window._useDeflateCurve ? Motion.ms(250) : Motion.morph
+                easing.type: window._useDeflateCurve ? Easing.InOutQuad : Motion.curveExpo
+            }
         }
         Behavior on height {
-            NumberAnimation { duration: Motion.morph; easing.type: Motion.curveExpo }
+            NumberAnimation {
+                duration: window._useDeflateCurve ? Motion.ms(250) : Motion.morph
+                easing.type: window._useDeflateCurve ? Easing.InOutQuad : Motion.curveExpo
+            }
         }
         Behavior on radius {
             NumberAnimation { duration: Motion.morph; easing.type: Motion.curveOut }
@@ -473,8 +487,10 @@ PanelWindow {
                 NumberAnimation { duration: Motion.ms(60); easing.type: Motion.curveOut }
             }
 
-            x: Math.round(sharedClock.x + sharedClock.width + 8)
+            x: Math.round(sharedClock.x + sharedClock.width + 8 * sharedClock.deflateScale)
             y: Math.round(sharedClock.y + (sharedClock.height - height) * 0.5)
+            transformOrigin: Item.Left
+            scale: sharedClock.deflateScale
             mediaActive: MediaService.isPlaying
             hasUnreadNotifications: NotificationService.hasUnread
             opacity: idleOnlyFade * sharedClock.opacity * Math.max(0.0, 1.0 - sharedClock.ccBlend * 2.2)

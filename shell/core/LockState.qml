@@ -120,27 +120,19 @@ Singleton {
             lock()
             break
         case "suspend":
-            powerProc.running = false
-            powerProc.command = ["systemctl", "suspend"]
-            powerProc.running = true
+            Quickshell.execDetached(["systemctl", "suspend"])
             break
         case "logout":
-            powerProc.running = false
-            powerProc.command = [
+            Quickshell.execDetached([
                 "sh", "-c",
                 'if command -v hyprshutdown >/dev/null 2>&1; then hyprshutdown -t "Logging out..."; else loginctl terminate-session "$XDG_SESSION_ID"; fi'
-            ]
-            powerProc.running = true
+            ])
             break
         case "reboot":
-            powerProc.running = false
-            powerProc.command = ["systemctl", "reboot"]
-            powerProc.running = true
+            Quickshell.execDetached(["systemctl", "reboot"])
             break
         case "shutdown":
-            powerProc.running = false
-            powerProc.command = ["systemctl", "poweroff"]
-            powerProc.running = true
+            Quickshell.execDetached(["systemctl", "poweroff"])
             break
         }
     }
@@ -178,9 +170,5 @@ Singleton {
     Process {
         id: hyprlockProc
         command: ["hyprlock"]
-    }
-
-    Process {
-        id: powerProc
     }
 }

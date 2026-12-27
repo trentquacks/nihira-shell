@@ -88,12 +88,20 @@ Item {
         ? containerHeight * 0.5
         : clockCenterY
 
+    // Live capsule contraction ratio (1.0 full idle -> 0.0 at 0x0) so the clock & idle dots visibly
+    // shrink/bloom in sync with the capsule — staying clearly animated even over dark/black windows.
+    readonly property real deflateProgress: (IslandState.mode === "idle" && idleHeight > 0 && containerHeight < idleHeight)
+        ? Math.max(0.0, Math.min(1.0, containerHeight / idleHeight))
+        : 1.0
+    readonly property real deflateScale: 0.42 + 0.58 * deflateProgress
+
     readonly property real scaleFactor: visualFontSize / Math.max(1, baseFontSize)
+    readonly property real effectiveScale: scaleFactor * deflateScale
 
-    width: clockLabel.implicitWidth * scaleFactor
-    height: clockLabel.implicitHeight * scaleFactor
+    width: clockLabel.implicitWidth * effectiveScale
+    height: clockLabel.implicitHeight * effectiveScale
 
-    readonly property real nonCcCenterOffset: -(width + animDotOffset) * 0.5
+    readonly property real nonCcCenterOffset: -(width + animDotOffset * deflateScale) * 0.5
     readonly property real ccCenterOffset: -controlCenterWidth * 0.5 + 22
 
     x: containerWidth * 0.5 + nonCcCenterOffset + (ccCenterOffset - nonCcCenterOffset) * ccBlend + subpageSlideX
@@ -101,11 +109,17 @@ Item {
 
     opacity: 0.0
     visible: opacity > 0.01
-    state: !shown ? "hidden" : (IslandState.mode === "controlCenter" ? "shownCC" : "shown")
+    state: hiddenByDeflation
+        ? "deflated"
+        : (!shown ? "hidden" : (IslandState.mode === "controlCenter" ? "shownCC" : "shown"))
 
     states: [
         State {
             name: "hidden"
+            PropertyChanges { target: root; opacity: 0.0 }
+        },
+        State {
+            name: "deflated"
             PropertyChanges { target: root; opacity: 0.0 }
         },
         State {
@@ -119,14 +133,22 @@ Item {
     ]
 
     transitions: [
-        // Returning from a Control Center subpage -> Main page: match ControlCenterMainPage's 35ms pause
-        // so "< Audio" / "< Wi-Fi" fades out cleanly before the clock fades in at top-left.
+        // Returning from a Control Center subpage -> Main page (or inflating from 0x0 -> Control Center):
+        // match ControlCenterMainPage's 35ms pause so "< Audio" / "< Wi-Fi" fades out cleanly before clock fades in.
         Transition {
-            from: "hidden"
+            from: "hidden,deflated"
             to: "shownCC"
             SequentialAnimation {
                 PauseAnimation { duration: Motion.ms(35) }
                 NumberAnimation { property: "opacity"; duration: Motion.ms(170); easing.type: Easing.OutCubic }
+            }
+        },
+        Transition {
+            from: "deflated"
+            to: "shown"
+            SequentialAnimation {
+                PauseAnimation { duration: Motion.ms(35) }
+                NumberAnimation { property: "opacity"; duration: Motion.ms(160); easing.type: Motion.curveOut }
             }
         },
         Transition {
@@ -135,6 +157,14 @@ Item {
             SequentialAnimation {
                 PauseAnimation { duration: Motion.ms(40) }
                 NumberAnimation { property: "opacity"; duration: Motion.fast; easing.type: Motion.curveOut }
+            }
+        },
+        Transition {
+            to: "deflated"
+            NumberAnimation {
+                property: "opacity"
+                duration: Motion.ms(195)
+                easing.type: Easing.InOutQuad
             }
         },
         Transition {
@@ -156,7 +186,7 @@ Item {
         font.pixelSize: root.baseFontSize
         font.weight: Font.DemiBold
         font.letterSpacing: -0.43
-        scale: root.scaleFactor
+        scale: root.effectiveScale
     }
 
     MouseArea {
