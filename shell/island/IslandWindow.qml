@@ -50,7 +50,9 @@ PanelWindow {
     readonly property bool autoHideEnabled: !!Config.island.autoHide
     readonly property bool autoHideActive: autoHideEnabled && !monitorFullscreen
     readonly property bool shouldAutoDeflate: monitorFullscreen || autoHideEnabled
+    readonly property bool sessionUnlocking: LockState.unlocking
     readonly property bool modeNeedsVisible:
+        sessionUnlocking ||
         IslandState.isInteractive ||
         IslandState.mode === "osd" ||
         IslandState.mode === "notification" ||
@@ -82,8 +84,10 @@ PanelWindow {
         const ah = autoHideEnabled
         const ahActive = ah && !fs
         const shouldDeflate = fs || ah
+        const unlocking = sessionUnlocking
         const m = IslandState.mode
         const needsVisible =
+            unlocking ||
             _isInteractiveMode(m) ||
             m === "osd" ||
             m === "notification" ||
@@ -142,6 +146,7 @@ PanelWindow {
 
     onMonitorFullscreenChanged: _syncDeflateState()
     onAutoHideEnabledChanged: _syncDeflateState()
+    onSessionUnlockingChanged: _syncDeflateState()
 
     Connections {
         target: IslandState
@@ -174,6 +179,7 @@ PanelWindow {
             const ahActive = ah && !fs
             const m = IslandState.mode
             const needsVisible =
+                window.sessionUnlocking ||
                 window._isInteractiveMode(m) ||
                 m === "osd" ||
                 m === "notification" ||

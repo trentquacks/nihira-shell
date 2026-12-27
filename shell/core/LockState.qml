@@ -10,6 +10,7 @@ Singleton {
     id: root
 
     property bool locked: false
+    property bool unlocking: false
     property string wallpaperUrl: ""
     property string frostedPatchUrl: ""
     property string _lastFrostKey: ""
@@ -95,6 +96,7 @@ Singleton {
 
     function lock() {
         if (locked) return
+        unlocking = false
         IslandState.close()
         const backend = Config.island.lockBackend || "builtin"
         if (backend === "hyprlock") {
@@ -108,6 +110,7 @@ Singleton {
 
     function unlockNow() {
         locked = false
+        unlocking = false
     }
 
     function runPowerAction(actionId) {

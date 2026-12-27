@@ -155,6 +155,7 @@ Scope {
         root.authFailed = false
         root.capsToastActive = false
         root.unlocking = true
+        LockState.unlocking = true
         unlockSequence.restart()
     }
 
@@ -193,6 +194,7 @@ Scope {
                 root._enterStarted = false
                 enterFallbackTimer.restart()
             } else {
+                LockState.unlocking = false
                 root.entering = false
                 root._enterStarted = false
                 root.clockFly = 1.0
