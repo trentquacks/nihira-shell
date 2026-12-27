@@ -40,6 +40,48 @@ func TestSaveLoadRoundTripAndNormalize(t *testing.T) {
 	if got.Hooks.OnThemeChange != "~/bin/my-theme-hook {id}" {
 		t.Fatalf("hook mismatch: %q", got.Hooks.OnThemeChange)
 	}
+	if got.Island.AutoHide || got.Island.AutoHideDelayMs != 0 {
+		t.Fatalf("expected AutoHide defaults (false, 0), got (%v, %d)", got.Island.AutoHide, got.Island.AutoHideDelayMs)
+	}
+
+	// Verify autoHide & autoHideDelayMs round-trip and clamping
+	autoHidePath := filepath.Join(dir, "autohide.json")
+	cfg.Island.AutoHide = true
+	cfg.Island.AutoHideDelayMs = 1250
+	if err := SaveTo(autoHidePath, cfg); err != nil {
+		t.Fatalf("SaveTo autohide failed: %v", err)
+	}
+	gotAH, err := LoadFrom(autoHidePath)
+	if err != nil {
+		t.Fatalf("LoadFrom autohide failed: %v", err)
+	}
+	if !gotAH.Island.AutoHide || gotAH.Island.AutoHideDelayMs != 1250 {
+		t.Fatalf("expected autoHide=true delay=1250, got (%v, %d)", gotAH.Island.AutoHide, gotAH.Island.AutoHideDelayMs)
+	}
+
+	clampAHPath := filepath.Join(dir, "autohide_clamp.json")
+	if err := os.WriteFile(clampAHPath, []byte(`{"island":{"autoHide":true,"autoHideDelayMs":99999}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clampedAH, err := LoadFrom(clampAHPath)
+	if err != nil {
+		t.Fatalf("LoadFrom autohide_clamp failed: %v", err)
+	}
+	if !clampedAH.Island.AutoHide || clampedAH.Island.AutoHideDelayMs != 5000 {
+		t.Fatalf("expected autoHideDelayMs clamped to 5000, got (%v, %d)", clampedAH.Island.AutoHide, clampedAH.Island.AutoHideDelayMs)
+	}
+
+	negAHPath := filepath.Join(dir, "autohide_neg.json")
+	if err := os.WriteFile(negAHPath, []byte(`{"island":{"autoHideDelayMs":-200}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	negAH, err := LoadFrom(negAHPath)
+	if err != nil {
+		t.Fatalf("LoadFrom autohide_neg failed: %v", err)
+	}
+	if negAH.Island.AutoHide || negAH.Island.AutoHideDelayMs != 0 {
+		t.Fatalf("expected negative autoHideDelayMs clamped to 0 and default autoHide=false, got (%v, %d)", negAH.Island.AutoHide, negAH.Island.AutoHideDelayMs)
+	}
 
 	// Verify partial JSON merges onto defaults cleanly
 	partialPath := filepath.Join(dir, "partial.json")

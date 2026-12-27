@@ -17,19 +17,19 @@ Item {
     property int controlCenterWidth: 436
     property int idleDotOffset: 0
     property bool hiddenBySubpage: false
-    property bool hiddenByFullscreen: false
+    property bool hiddenByDeflation: false
 
     signal clicked()
 
     readonly property bool shown:
-        !hiddenByFullscreen && (
+        !hiddenByDeflation && (
             IslandState.mode === "idle" ||
             IslandState.mode === "hover" ||
             (IslandState.mode === "controlCenter" && !hiddenBySubpage)
         )
 
     readonly property bool clickable:
-        !hiddenByFullscreen && (
+        !hiddenByDeflation && (
             IslandState.mode === "hover" || (IslandState.mode === "controlCenter" && !hiddenBySubpage)
         )
 
@@ -73,7 +73,7 @@ Item {
     }
 
     // Single monotonic vertical center across all 6 mode pairs; stays vertically centered inside
-    // the capsule when contracting below idleHeight during fullscreen hide/show.
+    // the capsule when contracting below idleHeight during fullscreen or auto-hide deflation.
     property real clockCenterY: {
         if (IslandState.mode === "controlCenter") return 31
         if (IslandState.mode === "hover") return root.hoverHeight * 0.5

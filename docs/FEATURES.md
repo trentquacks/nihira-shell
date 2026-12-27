@@ -6,6 +6,8 @@ Back to [README.md](../README.md).
 
 ![Island overview](previews/island-overview.gif)
 
+Optional OLED **Auto-Hide Island** (off by default, configurable in TUI under `Island` with optional `Auto-Hide Delay`, or toggled live via `nihira-shell ipc toggleAutoHide` / `nihira-shell:toggleAutoHide`) contracts the idle pill cleanly to `0x0` and reveals on top-center edge hover, OSDs, notifications, or panels.
+
 ## Media Playback and Visualizers
 
 Media card has controls:

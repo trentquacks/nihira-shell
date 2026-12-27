@@ -23,6 +23,8 @@ Singleton {
     property string osdArtUrl: ""
     property real osdValue: -1
 
+    readonly property bool expandPending: expandTimer.running
+
     readonly property bool isInteractive:
         mode === "controlCenter" ||
         mode === "mediaPlayer" ||
@@ -163,7 +165,7 @@ Singleton {
 
     Timer {
         id: hoverCooldownTimer
-        interval: 380
+        interval: Math.max(380, Motion.ms(380))
         repeat: false
         onTriggered: root._suppressHover = false
     }

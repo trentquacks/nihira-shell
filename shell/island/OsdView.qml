@@ -303,9 +303,11 @@ Item {
                 if (IslandState.osdType === "capslock-on" || IslandState.osdType === "capslock-off") return "caps-lock"
                 if (IslandState.osdType === "nightlight") return "sun"
                 if (IslandState.osdType === "surface") return "eye"
+                if (IslandState.osdType === "autohide-on") return "eye-off"
+                if (IslandState.osdType === "autohide-off") return "eye"
                 return "info"
             }
-            color: IslandState.osdType === "capslock-off" ? Theme.fgMuted : Theme.accent
+            color: (IslandState.osdType === "capslock-off" || IslandState.osdType === "autohide-off") ? Theme.fgMuted : Theme.accent
 
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
@@ -313,7 +315,7 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: IslandState.osdText
-            color: IslandState.osdType === "capslock-off" ? Theme.fgMuted : Theme.fg
+            color: (IslandState.osdType === "capslock-off" || IslandState.osdType === "autohide-off") ? Theme.fgMuted : Theme.fg
             font.family: Theme.bodyFont
             font.pixelSize: Theme.fontSizeSm
             font.weight: Font.DemiBold

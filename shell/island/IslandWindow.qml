@@ -29,88 +29,158 @@ PanelWindow {
     color: "transparent"
 
     // Optional exclusive zone so tiled windows sit cleanly below the idle pill with a breathing gap.
+    // Automatically bypassed while Auto-Hide is active so windows reclaim full height without reflowing on hover.
     // Automatically subtracts Hyprland's general:gaps_out so reserveGap=0px sits truly 0px below the pill.
-    exclusionMode: Config.island.reserveSpace ? ExclusionMode.Normal : ExclusionMode.Ignore
-    exclusiveZone: Config.island.reserveSpace
+    readonly property bool effectiveReserveSpace: Config.island.reserveSpace && !Config.island.autoHide
+    exclusionMode: effectiveReserveSpace ? ExclusionMode.Normal : ExclusionMode.Ignore
+    exclusiveZone: effectiveReserveSpace
         ? Math.max(0, islandContainer.idleHeight + Math.max(0, Config.island.topMargin) + Config.island.reserveGap - HyprlandService.gapsOutTop)
         : 0
 
-    // Fullscreen lifecycle choreography:
+    // Unified fullscreen & OLED auto-hide lifecycle choreography:
     // - Always stays on Overlay so Hyprland's fadeLayersIn/fadeLayersOut never washes out our animations.
-    // - On normal desktop: scale 1.0, visible & hoverable.
-    // - Entering fullscreen: shrinks cleanly in place to 0x0 on the spot (click-through 0x0 mask).
-    // - Using shell on fullscreen (panel / OSD / notification): inflates cleanly in place from 0 -> 1;
-    //   on close/finish, morphs back into the Idle Clock Pill first, holds a crisp beat, then shrinks to nothing!
+    // - On normal desktop (autoHide off): scale 1.0, visible & hoverable.
+    // - Entering fullscreen or idle with autoHide on: contracts cleanly in place to 0x0 (zero lit OLED pixels).
+    // - Fullscreen uses a 0x0 click-through mask (emptyHitbox); desktop auto-hide uses a razor-thin
+    //   top-center edge strip (autoHideEdgeHitbox) to summon Hover Bar without blocking browser tabs.
+    // - Using shell while hidden (Hover Bar on desktop / panel / OSD / notification): inflates cleanly in place
+    //   from 0 -> target; on close/finish, morphs back into the Idle Clock Pill first, holds a crisp beat
+    //   (+ optional desktop autoHideDelayMs), then shrinks cleanly to nothing!
     readonly property bool monitorFullscreen: targetScreen ? HyprlandService.isMonitorFullscreen(targetScreen.name) : false
-    readonly property bool modeNeedsOverlay: IslandState.isInteractive || IslandState.mode === "osd" || IslandState.mode === "notification"
-    property bool fullscreenDeflated: monitorFullscreen && !modeNeedsOverlay
+    readonly property bool autoHideEnabled: !!Config.island.autoHide
+    readonly property bool autoHideActive: autoHideEnabled && !monitorFullscreen
+    readonly property bool shouldAutoDeflate: monitorFullscreen || autoHideEnabled
+    readonly property bool modeNeedsVisible:
+        IslandState.isInteractive ||
+        IslandState.mode === "osd" ||
+        IslandState.mode === "notification" ||
+        (autoHideActive && IslandState.mode === "hover")
+    property bool islandDeflated: shouldAutoDeflate && !modeNeedsVisible
     property bool _hadActiveShellMode: false
 
-    function _syncFullscreenState() {
-        if (modeNeedsOverlay || IslandState.mode === "hover") {
+    readonly property bool windowPointerInside: window.visible && (
+        islandHover.hovered ||
+        (window.autoHideActive && (edgeHover.hovered || topBridgeHover.hovered))
+    )
+
+    onWindowPointerInsideChanged: IslandState.setPointerInside(windowPointerInside)
+
+    function _isInteractiveMode(m) {
+        return m === "controlCenter" ||
+            m === "mediaPlayer" ||
+            m === "launcher" ||
+            m === "clipboard" ||
+            m === "themePicker" ||
+            m === "wallpaperPicker" ||
+            m === "powerMenu"
+    }
+
+    function _syncDeflateState() {
+        // Compute directly from leaf properties rather than intermediate derived bindings
+        // (Qt6 evaluates onXChanged handlers before dependent bindings re-evaluate).
+        const fs = monitorFullscreen
+        const ah = autoHideEnabled
+        const ahActive = ah && !fs
+        const shouldDeflate = fs || ah
+        const m = IslandState.mode
+        const needsVisible =
+            _isInteractiveMode(m) ||
+            m === "osd" ||
+            m === "notification" ||
+            (ahActive && m === "hover")
+
+        if (needsVisible || m === "hover") {
             _hadActiveShellMode = true
         }
 
-        if (!monitorFullscreen) {
-            fsMorphPauseTimer.stop()
-            fullscreenDeflated = false
-            if (IslandState.mode === "idle") {
+        if (!shouldDeflate) {
+            deflatePauseTimer.stop()
+            islandDeflated = false
+            if (m === "idle") {
                 _hadActiveShellMode = false
             }
             return
         }
 
-        if (modeNeedsOverlay) {
-            fsMorphPauseTimer.stop()
-            fullscreenDeflated = false
+        if (needsVisible) {
+            deflatePauseTimer.stop()
+            islandDeflated = false
             return
         }
 
-        // Fullscreen active and returning to (or already in) idle
-        const wasHover = (IslandState.mode === "hover")
-        if (wasHover) {
+        // Fullscreen active: hover bar must never stay open on the focused/hovered fullscreen monitor
+        const wasHover = (m === "hover")
+        if (wasHover && fs && (!targetScreen || HyprlandService.focusedMonitorName === targetScreen.name || windowPointerInside)) {
             IslandState.close()
+            return
         }
 
-        if (!fullscreenDeflated) {
+        // On desktop auto-hide, never deflate out from under an actively pending hover reveal
+        if (ahActive && IslandState.expandPending) {
+            deflatePauseTimer.stop()
+            return
+        }
+
+        if (!islandDeflated) {
             const needMorphToClock = _hadActiveShellMode || wasHover
-            _hadActiveShellMode = false
-            if (needMorphToClock && Motion.enabled) {
-                // Phase 1: morph cleanly back into the Idle Clock Pill before shrinking to nothing
-                fsMorphPauseTimer.interval = Motion.ms(310)
-                fsMorphPauseTimer.restart()
+            const extraDelay = ahActive
+                ? Math.max(0, Math.min(5000, Config.island.autoHideDelayMs || 0))
+                : 0
+            if (needMorphToClock && (Motion.enabled || extraDelay > 0)) {
+                // Phase 1: morph cleanly back into the Idle Clock Pill (+ optional delay) before shrinking to nothing
+                const morphBeat = Motion.enabled ? Motion.ms(310) : 0
+                deflatePauseTimer.interval = Math.max(16, morphBeat + extraDelay)
+                deflatePauseTimer.restart()
             } else {
-                // Already idle when entering fullscreen -> shrink smoothly in place right away
-                fsMorphPauseTimer.stop()
-                fullscreenDeflated = true
+                // Already idle when entering fullscreen or toggling auto-hide -> shrink smoothly in place right away
+                deflatePauseTimer.stop()
+                _hadActiveShellMode = false
+                islandDeflated = true
             }
         }
     }
 
-    onMonitorFullscreenChanged: _syncFullscreenState()
-    onModeNeedsOverlayChanged: _syncFullscreenState()
+    onMonitorFullscreenChanged: _syncDeflateState()
+    onAutoHideEnabledChanged: _syncDeflateState()
 
     Connections {
         target: IslandState
         function onModeChanged() {
             if (IslandState.mode === "hover") {
                 window._hadActiveShellMode = true
-                if (window.monitorFullscreen) {
+                if (window.monitorFullscreen && (!window.targetScreen || HyprlandService.focusedMonitorName === window.targetScreen.name)) {
                     IslandState.close()
+                    return
                 }
-            } else if (!window.monitorFullscreen && IslandState.mode === "idle") {
+            } else if (!window.monitorFullscreen && !window.autoHideEnabled && IslandState.mode === "idle") {
                 window._hadActiveShellMode = false
+            }
+            window._syncDeflateState()
+        }
+        function onExpandPendingChanged() {
+            if (window.autoHideEnabled && !window.monitorFullscreen) {
+                window._syncDeflateState()
             }
         }
     }
 
     Timer {
-        id: fsMorphPauseTimer
+        id: deflatePauseTimer
         interval: 310
         repeat: false
         onTriggered: {
-            if (window.monitorFullscreen && !window.modeNeedsOverlay) {
-                window.fullscreenDeflated = true
+            const fs = window.monitorFullscreen
+            const ah = window.autoHideEnabled
+            const ahActive = ah && !fs
+            const m = IslandState.mode
+            const needsVisible =
+                window._isInteractiveMode(m) ||
+                m === "osd" ||
+                m === "notification" ||
+                (ahActive && m === "hover")
+            if ((fs || ah) && !needsVisible && !(ahActive && IslandState.expandPending)) {
+                window._hadActiveShellMode = false
+                window.islandDeflated = true
             }
         }
     }
@@ -128,11 +198,48 @@ PanelWindow {
         height: 0
     }
 
-    // Click-through everywhere except the floating island (or backdrop when an interactive panel is open)
+    readonly property bool bridgeEligible: window.visible && window.autoHideActive && (!IslandState.isInteractive || IslandState.mode === "mediaPlayer")
+
+    // Razor-thin top-center trigger strip used while desktop auto-hide is deflated (0x0):
+    // keeps left browser tabs and right window controls 100% click-through.
+    Item {
+        id: autoHideEdgeHitbox
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 0
+        width: Math.max(islandContainer.idleWidth + 80, 200)
+        height: 5
+
+        HoverHandler {
+            id: edgeHover
+            enabled: window.bridgeEligible
+        }
+    }
+
+    // Seamless hover bridge across the topMargin gap (y = 0 .. islandContainer.y) while revealed
+    // in desktop auto-hide mode so parking at y = 0 or sliding down into the bar never flickers.
+    Item {
+        id: topBridgeArea
+        visible: window.bridgeEligible && !window.islandDeflated
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 0
+        width: Math.max(autoHideEdgeHitbox.width, islandContainer.width)
+        height: Math.max(autoHideEdgeHitbox.height, Math.max(0, islandContainer.y) + 6)
+
+        HoverHandler {
+            id: topBridgeHover
+            enabled: topBridgeArea.visible
+        }
+    }
+
+    // Click-through everywhere except the floating island, top-center edge trigger (auto-hide), or interactive backdrop
     mask: Region {
         item: IslandState.isInteractive
             ? backdropCatcher
-            : (window.monitorFullscreen ? emptyHitbox : pillHitbox)
+            : (window.monitorFullscreen
+                ? emptyHitbox
+                : (window.autoHideActive && window.islandDeflated
+                    ? autoHideEdgeHitbox
+                    : pillHitbox))
     }
 
     // Background pre-cache of active wallpaper in Qt's scenegraph so LockScreen renders Frame 1 with 0ms stall
@@ -206,15 +313,24 @@ PanelWindow {
         }
     }
 
-    // Hitbox region with subtle top/side cushion around the floating capsule
+    // Hitbox region with subtle top/side cushion around the floating capsule.
+    // Anchored at y = 0 and at least autoHideEdgeHitbox.width wide during auto-hide reveals so
+    // switching mask from autoHideEdgeHitbox -> pillHitbox on Frame 0 never drops pointer hover.
     Item {
         id: pillHitbox
-        readonly property real activeW: osdHoverFootprint.active ? Math.max(islandContainer.width, osdHoverFootprint.footprintW) : islandContainer.width
+        readonly property real minAutoHideW: window.autoHideActive ? autoHideEdgeHitbox.width : 0
+        readonly property real activeW: Math.max(
+            minAutoHideW,
+            osdHoverFootprint.active ? Math.max(islandContainer.width, osdHoverFootprint.footprintW) : islandContainer.width
+        )
         readonly property real activeH: osdHoverFootprint.active ? Math.max(islandContainer.height, osdHoverFootprint.footprintH) : islandContainer.height
         x: Math.round((window.width - activeW) / 2) - 8
-        y: Math.max(0, islandContainer.y - Config.island.topMargin)
+        y: 0
         width: activeW + 16
-        height: activeH + Config.island.topMargin + 8
+        height: Math.max(
+            window.autoHideActive ? autoHideEdgeHitbox.height : 0,
+            Math.max(0, islandContainer.y + activeH + 8)
+        )
     }
 
     // Native capsule contraction/expansion wrapper: stays 100% opaque while the capsule morphs
@@ -259,7 +375,7 @@ PanelWindow {
         readonly property int idleWidth: Math.max(84, Math.ceil(idleClockMetrics.width) + idleDots.extraWidth + 36)
 
         readonly property int targetWidth: {
-            if (window.fullscreenDeflated) return 0
+            if (window.islandDeflated) return 0
             switch (IslandState.mode) {
             case "hover": return hoverBarView.layoutWidth
             case "osd": return osdView.desiredWidth
@@ -276,7 +392,7 @@ PanelWindow {
         }
 
         readonly property int targetHeight: {
-            if (window.fullscreenDeflated) return 0
+            if (window.islandDeflated) return 0
             switch (IslandState.mode) {
             case "hover": return hoverBarView.layoutHeight
             case "osd": return osdView.desiredHeight
@@ -293,7 +409,7 @@ PanelWindow {
         }
 
         readonly property int targetRadius: {
-            if (window.fullscreenDeflated) return Math.min(Theme.radiusPill, Math.floor(idleHeight / 2))
+            if (window.islandDeflated) return Math.min(Theme.radiusPill, Math.floor(idleHeight / 2))
             switch (IslandState.mode) {
             case "idle": return Math.min(Theme.radiusPill, Math.floor(targetHeight / 2))
             case "osd": return Math.min(Theme.radiusPill + 2, Math.floor(targetHeight / 2))
@@ -333,7 +449,6 @@ PanelWindow {
 
         HoverHandler {
             id: islandHover
-            onHoveredChanged: IslandState.setPointerInside(hovered)
         }
 
         // Pill scroll wheel action (volume or workspace cycling when in idle/hover/osd)
@@ -401,7 +516,7 @@ PanelWindow {
             idleHeight: islandContainer.idleHeight
             idleDotOffset: idleDots.keepBesideClock ? idleDots.extraWidth : 0
             hiddenBySubpage: IslandState.mode === "controlCenter" && controlCenterView.activePage !== "main"
-            hiddenByFullscreen: window.fullscreenDeflated
+            hiddenByDeflation: window.islandDeflated
             onClicked: {
                 if (IslandState.mode === "hover") {
                     IslandState.openMode("controlCenter")

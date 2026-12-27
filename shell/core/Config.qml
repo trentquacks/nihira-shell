@@ -39,10 +39,21 @@ Singleton {
             (configAdapter.appearance.surfaceMode === "glass") ? "solid" : "glass"
     }
 
+    function toggleAutoHide() {
+        configAdapter.island.autoHide = !configAdapter.island.autoHide
+    }
+
     function setTheme(themeId) {
         if (themeId && themeId !== configAdapter.appearance.theme) {
             configAdapter.appearance.theme = themeId
         }
+    }
+
+    Timer {
+        id: configSaveTimer
+        interval: 25
+        repeat: false
+        onTriggered: configFile.writeAdapter()
     }
 
     FileView {
@@ -58,7 +69,7 @@ Singleton {
         }
 
         onAdapterUpdated: {
-            this.writeAdapter()
+            configSaveTimer.restart()
         }
 
         onLoadFailed: err => {
@@ -94,6 +105,8 @@ Singleton {
 
             property JsonObject island: JsonObject {
                 property int topMargin: 8
+                property bool autoHide: false
+                property int autoHideDelayMs: 0
                 property bool reserveSpace: false
                 property int reserveGap: 8
                 property string monitorMode: "focused"

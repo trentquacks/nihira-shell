@@ -160,6 +160,18 @@ func (m *Model) fieldsForTab(t tabID) []field {
 				setInt: func(c *config.Config, v int) { c.Island.TopMargin = v },
 			},
 			{
+				key: "autoHide", label: "Auto-Hide Island", hint: "Hide idle pill (OLED); hover top-center edge to reveal",
+				kind: kindToggle,
+				getBool: func(c *config.Config) bool { return c.Island.AutoHide },
+				setBool: func(c *config.Config, v bool) { c.Island.AutoHide = v },
+			},
+			{
+				key: "autoHideDelay", label: "Auto-Hide Delay", hint: "Extra idle clock hold before hiding (0ms = fullscreen pace)",
+				kind: kindInt, min: 0, max: 5000, step: 250, unit: "ms",
+				getInt: func(c *config.Config) int { return c.Island.AutoHideDelayMs },
+				setInt: func(c *config.Config, v int) { c.Island.AutoHideDelayMs = v },
+			},
+			{
 				key: "reserveSpace", label: "Reserve Window Space", hint: "Push tiled windows below the idle pill so they don't overlap",
 				kind: kindToggle,
 				getBool: func(c *config.Config) bool { return c.Island.ReserveSpace },

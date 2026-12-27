@@ -157,14 +157,14 @@ func TestRunAllMissingCoreAndConflictingDaemon(t *testing.T) {
 
 func TestHyprlandSnippetsContainRequiredRules(t *testing.T) {
 	lua := HyprlandLuaSnippet()
-	for _, want := range []string{"nihira-shell-tui", "nihira-shell-island", "ignore_alpha = 0.25", "nihira-shell:clipboard"} {
+	for _, want := range []string{"nihira-shell-tui", "nihira-shell-island", "ignore_alpha = 0.25", "nihira-shell:clipboard", "nihira-shell:toggleAutoHide"} {
 		if !strings.Contains(lua, want) {
 			t.Fatalf("HyprlandLuaSnippet missing %q", want)
 		}
 	}
 
 	conf := HyprlandConfSnippet()
-	for _, want := range []string{"nihira-shell-tui", "ignorealpha 0.25, nihira-shell-island", "nihira-shell:clipboard"} {
+	for _, want := range []string{"nihira-shell-tui", "ignorealpha 0.25, nihira-shell-island", "nihira-shell:clipboard", "nihira-shell:toggleAutoHide"} {
 		if !strings.Contains(conf, want) {
 			t.Fatalf("HyprlandConfSnippet missing %q", want)
 		}

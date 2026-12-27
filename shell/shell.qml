@@ -108,6 +108,22 @@ ShellRoot {
         }
     }
 
+    GlobalShortcut {
+        appid: "nihira-shell"
+        name: "toggleAutoHide"
+        description: "Toggle OLED Auto-Hide for the idle island pill"
+        onPressed: {
+            const next = !Config.island.autoHide
+            IslandState.showOsd(
+                next ? "autohide-on" : "autohide-off",
+                next ? "Auto-Hide On" : "Auto-Hide Off",
+                -1,
+                1400
+            )
+            Config.toggleAutoHide()
+        }
+    }
+
     // CLI / IPC bridge (callable via `nihira-shell ipc <fn> ...` or `qs ipc -c nihira-shell call nihira-shell <fn>`)
     IpcHandler {
         target: "nihira-shell"
@@ -141,6 +157,18 @@ ShellRoot {
             ThemeService.syncHook(Config.appearance.surfaceMode, "surface")
             IslandState.showOsd("surface", Theme.isGlass ? "Glass Mode" : "Solid Mode", -1, 1400)
             return Config.appearance.surfaceMode
+        }
+
+        function toggleAutoHide(): string {
+            const next = !Config.island.autoHide
+            IslandState.showOsd(
+                next ? "autohide-on" : "autohide-off",
+                next ? "Auto-Hide On" : "Auto-Hide Off",
+                -1,
+                1400
+            )
+            Config.toggleAutoHide()
+            return Config.island.autoHide ? "on" : "off"
         }
 
         function osd(type: string, text: string, value: real): string {

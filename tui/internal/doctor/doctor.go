@@ -184,6 +184,7 @@ hl.bind("SUPER + SHIFT + V",     hl.dsp.global("nihira-shell:clipboard"))
 hl.bind("SUPER + SHIFT + T",     hl.dsp.global("nihira-shell:theme"))
 hl.bind("SUPER + SHIFT + W",     hl.dsp.global("nihira-shell:wallpaper"))
 hl.bind("SUPER + SHIFT + G",     hl.dsp.global("nihira-shell:toggleGlass"))
+hl.bind("SUPER + SHIFT + H",     hl.dsp.global("nihira-shell:toggleAutoHide"))
 hl.bind("SUPER + L",             hl.dsp.global("nihira-shell:lock"))
 hl.bind("CTRL + ALT + DELETE",   hl.dsp.global("nihira-shell:power"))
 
@@ -211,6 +212,7 @@ bind = SUPER SHIFT, V, global, nihira-shell:clipboard
 bind = SUPER SHIFT, T, global, nihira-shell:theme
 bind = SUPER SHIFT, W, global, nihira-shell:wallpaper
 bind = SUPER SHIFT, G, global, nihira-shell:toggleGlass
+bind = SUPER SHIFT, H, global, nihira-shell:toggleAutoHide
 bind = SUPER, L, global, nihira-shell:lock
 bind = CTRL ALT, DELETE, global, nihira-shell:power
 

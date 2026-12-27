@@ -180,7 +180,7 @@ Call with `nihira-shell ipc <fn> [args...]`:
 - `ping`, `reloadConfig`, `close`
 - `toggle <mode>` (`idle`, `hover`, `controlCenter`, `mediaPlayer`, `launcher`, `clipboard`, `themePicker`, `wallpaperPicker`, `powerMenu`)
 - `openLauncher [launcher|clipboard]`
-- `toggleGlass`
+- `toggleGlass`, `toggleAutoHide`
 - `osd <type> <text> <value>`
 - `notify <summary> <body> <appName>` / `notifyCritical <summary> <body> <appName>` / `clearNotifications`
 - `settings`, `lock`, `power`
@@ -189,7 +189,7 @@ Call with `nihira-shell ipc <fn> [args...]`:
 
 Bind with `global, nihira-shell:<name>` (printed by `nihira-shell doctor --conf` / `--lua`):
 
-`settings`, `controlcenter`, `media`, `launcher`, `clipboard`, `theme`, `wallpaper`, `toggleGlass`, `nightlight`, `lock`, `power`
+`settings`, `controlcenter`, `media`, `launcher`, `clipboard`, `theme`, `wallpaper`, `toggleGlass`, `toggleAutoHide`, `nightlight`, `lock`, `power`
 
 ## Theme Hooks
 

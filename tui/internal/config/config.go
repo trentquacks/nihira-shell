@@ -60,15 +60,17 @@ type MotionConfig struct {
 }
 
 type IslandConfig struct {
-	TopMargin      int                  `json:"topMargin"`
-	ReserveSpace   bool                 `json:"reserveSpace"`
-	ReserveGap     int                  `json:"reserveGap"`
-	MonitorMode    string               `json:"monitorMode"`
-	ScrollAction   string               `json:"scrollAction"`
-	Clock24h       bool                 `json:"clock24h"`
-	DateFormat     string               `json:"dateFormat"`
-	LockBackend    string               `json:"lockBackend"` // "builtin" | "hyprlock"
-	IdleIndicators IdleIndicatorsConfig `json:"idleIndicators"`
+	TopMargin       int                  `json:"topMargin"`
+	AutoHide        bool                 `json:"autoHide"`
+	AutoHideDelayMs int                  `json:"autoHideDelayMs"`
+	ReserveSpace    bool                 `json:"reserveSpace"`
+	ReserveGap      int                  `json:"reserveGap"`
+	MonitorMode     string               `json:"monitorMode"`
+	ScrollAction    string               `json:"scrollAction"`
+	Clock24h        bool                 `json:"clock24h"`
+	DateFormat      string               `json:"dateFormat"`
+	LockBackend     string               `json:"lockBackend"` // "builtin" | "hyprlock"
+	IdleIndicators  IdleIndicatorsConfig `json:"idleIndicators"`
 }
 
 type IdleIndicatorsConfig struct {
@@ -141,14 +143,16 @@ func Default() Config {
 			HoverCollapseDelayMs: 220,
 		},
 		Island: IslandConfig{
-			TopMargin:    8,
-			ReserveSpace: false,
-			ReserveGap:   8,
-			MonitorMode:  "focused",
-			ScrollAction: "volume",
-			Clock24h:     true,
-			DateFormat:   "ddd, MMM d",
-			LockBackend:  "builtin",
+			TopMargin:       8,
+			AutoHide:        false,
+			AutoHideDelayMs: 0,
+			ReserveSpace:    false,
+			ReserveGap:      8,
+			MonitorMode:     "focused",
+			ScrollAction:    "volume",
+			Clock24h:        true,
+			DateFormat:      "ddd, MMM d",
+			LockBackend:     "builtin",
 			IdleIndicators: IdleIndicatorsConfig{
 				MediaDot:        true,
 				DndDot:          true,
@@ -286,6 +290,12 @@ func (c *Config) Normalize() {
 	}
 	if c.Motion.Speed > 3.0 {
 		c.Motion.Speed = 3.0
+	}
+	if c.Island.AutoHideDelayMs < 0 {
+		c.Island.AutoHideDelayMs = 0
+	}
+	if c.Island.AutoHideDelayMs > 5000 {
+		c.Island.AutoHideDelayMs = 5000
 	}
 	if c.Island.ReserveGap < -12 {
 		c.Island.ReserveGap = -12

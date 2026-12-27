@@ -128,6 +128,45 @@ func TestTUIModelNavigationAndRender(t *testing.T) {
 	if m.cfg.Appearance.SurfaceMode != "solid" || m.totalModifiedCount() != 0 {
 		t.Fatalf("expected confirmed full reset to restore all defaults")
 	}
+
+	// Switch to Island tab ('2') and verify Auto-Hide Island toggle & Auto-Hide Delay slider
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	m = next.(Model)
+	// Row 0 = Top Margin, Row 1 = Auto-Hide Island, Row 2 = Auto-Hide Delay
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m = next.(Model)
+	if !m.cfg.Island.AutoHide {
+		t.Fatalf("expected Island.AutoHide=true after toggling row 1")
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	m = next.(Model)
+	if m.cfg.Island.AutoHideDelayMs != 250 {
+		t.Fatalf("expected Island.AutoHideDelayMs=250 after stepping right, got %d", m.cfg.Island.AutoHideDelayMs)
+	}
+	if m.tabModifiedCount(tabIsland) != 2 {
+		t.Fatalf("expected 2 modified settings in Island tab, got %d", m.tabModifiedCount(tabIsland))
+	}
+	loadedIsland, err := config.Load()
+	if err != nil {
+		t.Fatalf("config.Load after island edit failed: %v", err)
+	}
+	if !loadedIsland.Island.AutoHide || loadedIsland.Island.AutoHideDelayMs != 250 {
+		t.Fatalf("persisted island auto-hide mismatch: (%v, %d)", loadedIsland.Island.AutoHide, loadedIsland.Island.AutoHideDelayMs)
+	}
+	// Reset both fields back to defaults via 'x'
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	m = next.(Model)
+	if m.cfg.Island.AutoHide || m.cfg.Island.AutoHideDelayMs != 0 || m.tabModifiedCount(tabIsland) != 0 {
+		t.Fatalf("expected island auto-hide settings reset to defaults, got (%v, %d, mod=%d)", m.cfg.Island.AutoHide, m.cfg.Island.AutoHideDelayMs, m.tabModifiedCount(tabIsland))
+	}
 }
 
 func TestTUIViewFitsTerminalHeight(t *testing.T) {
